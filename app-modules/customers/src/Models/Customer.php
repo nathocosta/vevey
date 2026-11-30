@@ -29,6 +29,8 @@ use Vevey\Customers\Policies\CustomerPolicy;
  * @property string|null $password
  * @property string|null $remember_token
  * @property Carbon|null $email_verified_at
+ * @property string|null $verification_code
+ * @property Carbon|null $verification_expires_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at

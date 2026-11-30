@@ -66,8 +66,8 @@ test('the owner manages categories, attributes and their values', function (Clos
     'attribute value' => fn (): AttributeValue => AttributeValue::factory()->create(),
 ]);
 
-test('counter and logistics staff only read the catalog', function (Roles $role, Closure $makeRecord): void {
-    expect(catalogAbilities($role, $makeRecord()))->toBe([
+test('counter staff only reads the catalog', function (Closure $makeRecord): void {
+    expect(catalogAbilities(Roles::Attendant, $makeRecord()))->toBe([
         'viewAny' => true,
         'view' => true,
         'create' => false,
@@ -81,12 +81,30 @@ test('counter and logistics staff only read the catalog', function (Roles $role,
         'replicate' => false,
         'reorder' => false,
     ]);
-})->with([Roles::Attendant, Roles::Logistics])->with([
+})->with([
     'product' => fn (): Product => Product::factory()->create(),
     'category' => fn (): Category => Category::factory()->create(),
     'attribute' => fn (): Attribute => Attribute::factory()->create(),
     'attribute value' => fn (): AttributeValue => AttributeValue::factory()->create(),
 ]);
+
+test('logistics staff only reads products and cannot browse catalog taxonomy', function (): void {
+    expect(catalogAbilities(Roles::Logistics, Product::factory()->create()))->toMatchArray([
+        'viewAny' => true,
+        'view' => true,
+        'create' => false,
+        'update' => false,
+        'delete' => false,
+    ]);
+
+    foreach ([
+        Category::factory()->create(),
+        Attribute::factory()->create(),
+        AttributeValue::factory()->create(),
+    ] as $record) {
+        expect(catalogAbilities(Roles::Logistics, $record))->each->toBeFalse();
+    }
+});
 
 test('the super admin can do everything, including deleting a product for good', function (): void {
     expect(catalogAbilities(Roles::SuperAdmin, Product::factory()->create()))->each->toBeTrue();

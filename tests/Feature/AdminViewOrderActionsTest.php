@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Livewire\Livewire;
+use Vevey\Customers\Models\Customer;
 use Vevey\Orders\Enums\DeliveryMethod;
 use Vevey\Orders\Enums\FulfillmentStatus;
 use Vevey\Orders\Enums\OrderChannel;
@@ -88,11 +89,13 @@ it('restricts financial widgets, PDV, and payment confirmation by role', functio
         ->assertDontSee('Ticket médio')
         ->assertSee('Pedidos em aberto');
 
-    // Logistics cannot see financial widgets, cannot access PDV, and cannot confirm payment
+    // Logistics cannot see financial widgets, cannot access PDV, cannot browse customers, and cannot confirm payment
     $this->actingAs($logistics);
     expect(SalesByChannelChart::canView())->toBeFalse();
     expect(TopSellingProductsWidget::canView())->toBeFalse();
     expect(PosSale::canAccess())->toBeFalse();
+    expect($logistics->can('viewAny', Customer::class))->toBeFalse();
+    expect($attendant->can('viewAny', Customer::class))->toBeTrue();
     Livewire::test(SalesOverviewStats::class)
         ->assertDontSee('Faturamento (pedidos pagos)')
         ->assertDontSee('Ticket médio')

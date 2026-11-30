@@ -8,7 +8,7 @@ use Vevey\Permissions\Enums\Roles;
 
 /*
  * Role => [Model::class => [PermissionsEnum, ...]] for the customers module.
- * Customers are soft-deleted only; Admin and Attendant manage customers, Logistics has read-only access.
+ * Customers are soft-deleted only; Admin and Attendant manage customers, Logistics accesses delivery data via Orders only (LGPD least privilege).
  */
 return [
     'permissions' => [
@@ -28,12 +28,6 @@ return [
                 PermissionsEnum::View,
                 PermissionsEnum::Create,
                 PermissionsEnum::Update,
-            ],
-        ],
-        Roles::Logistics->value => [
-            Customer::class => [
-                PermissionsEnum::ViewAny,
-                PermissionsEnum::View,
             ],
         ],
     ],

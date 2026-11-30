@@ -42,6 +42,7 @@ final class OrderInfolist
                     TextEntry::make('shipping_street')
                         ->label('Endereço de entrega')
                         ->columnSpanFull()
+                        ->placeholder('Retirada na loja (sem endereço de entrega)')
                         ->formatStateUsing(function ($state, $record): string {
                             if ($record->shipping_street === null) {
                                 return 'Retirada na loja (sem endereço de entrega)';

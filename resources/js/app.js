@@ -907,6 +907,8 @@ function initCheckout() {
                             payFeedback.textContent = payData.message;
                             payFeedback.classList.remove('hidden');
                         }
+                        simulateBtn.textContent = 'Pagamento aprovado';
+                        simulateBtn.classList.remove('inline-flex');
                         simulateBtn.classList.add('hidden');
                     } catch (e) {
                         simulateBtn.disabled = false;

@@ -70,6 +70,31 @@ final class Product extends Model implements HasMedia
 
     public const string LARGE_CONVERSION = 'large';
 
+    public static function generateSku(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+        do {
+            $suffix = '';
+            for ($i = 0; $i < 6; ++$i) {
+                $suffix .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $candidate = 'VV-' . $suffix;
+        } while (self::withTrashed()->where('sku', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    #[Override]
+    protected static function booted(): void
+    {
+        self::creating(static function (self $product): void {
+            if (mb_trim((string) $product->sku) === '') {
+                $product->sku = self::generateSku();
+            }
+        });
+    }
+
     /**
      * @return BelongsToMany<Category, $this>
      */

@@ -29,6 +29,9 @@ final class ProductForm
                             ->unique(ignoreRecord: true),
                         TextInput::make('sku')
                             ->label(__('panel-admin::catalog.fields.sku'))
+                            ->default(static fn (): string => Product::generateSku())
+                            ->readOnly()
+                            ->helperText('Gerado automaticamente pelo sistema.')
                             ->required()
                             ->maxLength(64)
                             ->unique(ignoreRecord: true),

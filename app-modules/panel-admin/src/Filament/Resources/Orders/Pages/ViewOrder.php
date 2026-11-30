@@ -14,6 +14,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Override;
 use Vevey\Orders\Actions\UpdateOrderStatus;
+use Vevey\Orders\Enums\DeliveryMethod;
 use Vevey\Orders\Enums\FulfillmentStatus;
 use Vevey\Orders\Enums\PaymentStatus;
 use Vevey\Orders\Models\Order;
@@ -69,7 +70,7 @@ final class ViewOrder extends ViewRecord
                 ->schema([
                     Select::make('fulfillment_status')
                         ->label('Novo status de entrega')
-                        ->options(FulfillmentStatus::class)
+                        ->options(fn (): array => $this->allowedFulfillmentOptions())
                         ->default(fn (): string => $this->getOrder()->fulfillment_status->value)
                         ->required(),
                     Textarea::make('note')
@@ -96,6 +97,27 @@ final class ViewOrder extends ViewRecord
                     $this->refreshFormData(['fulfillment_status', 'shipped_at', 'delivered_at', 'cancelled_at']);
                 }),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function allowedFulfillmentOptions(): array
+    {
+        $order = $this->getOrder();
+        $excluded = $order->delivery_method === DeliveryMethod::Pickup
+            ? FulfillmentStatus::Shipped
+            : FulfillmentStatus::Ready;
+
+        $options = [];
+        foreach (FulfillmentStatus::cases() as $status) {
+            if ($status === $excluded && $order->fulfillment_status !== $status) {
+                continue;
+            }
+            $options[$status->value] = $status->getLabel();
+        }
+
+        return $options;
     }
 
     private function getOrder(): Order

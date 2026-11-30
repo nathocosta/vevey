@@ -1,4 +1,5 @@
 @php
+    use Vevey\Orders\Enums\DeliveryMethod;
     use Vevey\Orders\Enums\FulfillmentStatus;
     use Vevey\Orders\Enums\PaymentStatus;
     use Vevey\PanelSite\Http\Controllers\StorefrontController;
@@ -41,11 +42,12 @@
                 @forelse ($orders as $order)
                     @php
                         $isCancelled = $order->fulfillment_status === FulfillmentStatus::Cancelled;
+                        $isPickup = $order->delivery_method === DeliveryMethod::Pickup;
                         $canCancel = $order->payment_status === PaymentStatus::Pending && $order->fulfillment_status === FulfillmentStatus::Pending;
                         $step = match (true) {
                             $isCancelled => 0,
                             $order->fulfillment_status === FulfillmentStatus::Delivered => 4,
-                            $order->fulfillment_status === FulfillmentStatus::Shipped => 3,
+                            in_array($order->fulfillment_status, [FulfillmentStatus::Shipped, FulfillmentStatus::Ready], true) => 3,
                             $order->fulfillment_status === FulfillmentStatus::Preparing || $order->payment_status === PaymentStatus::Paid => 2,
                             default => 1,
                         };
@@ -64,7 +66,7 @@
 
                         @if (! $isCancelled)
                             <div class="grid grid-cols-4 gap-2">
-                                @foreach ([1 => 'Recebido', 2 => 'Separação', 3 => 'Enviado', 4 => 'Entregue'] as $idx => $stepLabel)
+                                @foreach ([1 => 'Recebido', 2 => 'Separação', 3 => $isPickup ? 'Pronto p/ retirada' : 'Enviado', 4 => 'Entregue'] as $idx => $stepLabel)
                                     <div class="space-y-1">
                                         <div class="h-1.5 rounded-full {{ $step >= $idx ? 'bg-brand-600' : 'bg-linen' }}"></div>
                                         <p class="text-[11px] {{ $step >= $idx ? 'text-espresso font-medium' : 'text-espresso-muted' }}">{{ $stepLabel }}</p>

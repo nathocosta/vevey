@@ -130,3 +130,61 @@ it('restricts financial widgets, PDV, and payment confirmation by role', functio
         ->assertDontSee('Ajustes e descontos')
         ->assertSee('Itens do pedido');
 });
+
+it('filters fulfillment status options by delivery method (pickup vs delivery)', function (): void {
+    $this->seed(PermissionSeeder::class);
+
+    $admin = User::factory()->create();
+    $admin->assignRole(Roles::Admin);
+    $this->actingAs($admin);
+
+    $pickupOrder = Order::query()->create([
+        'number' => 'VV-2026-800003',
+        'channel' => OrderChannel::Web,
+        'payment_status' => PaymentStatus::Paid,
+        'fulfillment_status' => FulfillmentStatus::Preparing,
+        'delivery_method' => DeliveryMethod::Pickup,
+        'customer_name' => 'Cliente Retirada',
+        'customer_email' => 'retirada@example.com',
+        'customer_phone' => '11999992222',
+        'subtotal_cents' => brl(2000),
+        'discount_cents' => brl(0),
+        'shipping_cents' => brl(0),
+        'total_cents' => brl(2000),
+    ]);
+
+    Livewire::test(ViewOrder::class, ['record' => $pickupOrder->getRouteKey()])
+        ->callAction('updateFulfillment', data: ['fulfillment_status' => FulfillmentStatus::Shipped->value])
+        ->assertHasActionErrors(['fulfillment_status']);
+
+    Livewire::test(ViewOrder::class, ['record' => $pickupOrder->getRouteKey()])
+        ->callAction('updateFulfillment', data: ['fulfillment_status' => FulfillmentStatus::Ready->value])
+        ->assertHasNoActionErrors();
+
+    expect($pickupOrder->fresh()->fulfillment_status)->toBe(FulfillmentStatus::Ready);
+
+    $deliveryOrder = Order::query()->create([
+        'number' => 'VV-2026-800004',
+        'channel' => OrderChannel::Web,
+        'payment_status' => PaymentStatus::Paid,
+        'fulfillment_status' => FulfillmentStatus::Preparing,
+        'delivery_method' => DeliveryMethod::Delivery,
+        'customer_name' => 'Cliente Entrega',
+        'customer_email' => 'entrega@example.com',
+        'customer_phone' => '11999993333',
+        'subtotal_cents' => brl(2000),
+        'discount_cents' => brl(0),
+        'shipping_cents' => brl(1500),
+        'total_cents' => brl(3500),
+    ]);
+
+    Livewire::test(ViewOrder::class, ['record' => $deliveryOrder->getRouteKey()])
+        ->callAction('updateFulfillment', data: ['fulfillment_status' => FulfillmentStatus::Ready->value])
+        ->assertHasActionErrors(['fulfillment_status']);
+
+    Livewire::test(ViewOrder::class, ['record' => $deliveryOrder->getRouteKey()])
+        ->callAction('updateFulfillment', data: ['fulfillment_status' => FulfillmentStatus::Shipped->value])
+        ->assertHasNoActionErrors();
+
+    expect($deliveryOrder->fresh()->fulfillment_status)->toBe(FulfillmentStatus::Shipped);
+});

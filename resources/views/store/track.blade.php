@@ -73,17 +73,18 @@
         @if ($order)
             @php
                 $isCancelled = $order->fulfillment_status === FulfillmentStatus::Cancelled;
+                $isPickup = $order->delivery_method === \Vevey\Orders\Enums\DeliveryMethod::Pickup;
                 $step = match (true) {
                     $isCancelled => 0,
                     $order->fulfillment_status === FulfillmentStatus::Delivered => 4,
-                    $order->fulfillment_status === FulfillmentStatus::Shipped => 3,
+                    in_array($order->fulfillment_status, [FulfillmentStatus::Shipped, FulfillmentStatus::Ready], true) => 3,
                     $order->fulfillment_status === FulfillmentStatus::Preparing || $order->payment_status === PaymentStatus::Paid => 2,
                     default => 1,
                 };
                 $steps = [
                     1 => 'Pedido recebido',
                     2 => 'Pago / Separação',
-                    3 => 'Enviado',
+                    3 => $isPickup ? 'Pronto p/ retirada' : 'Enviado',
                     4 => 'Entregue',
                 ];
             @endphp

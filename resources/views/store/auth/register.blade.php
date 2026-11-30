@@ -7,41 +7,118 @@
             </div>
 
             @if ($errors->any())
-                <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-1">
+                <div role="alert" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-1">
+                    <p class="font-semibold text-rose-800">Corrija os campos destacados abaixo:</p>
                     @foreach ($errors->all() as $error)
-                        <p>{{ $error }}</p>
+                        <p>• {{ $error }}</p>
                     @endforeach
                 </div>
             @endif
 
-            <form method="POST" action="{{ route('store.register.submit') }}" class="space-y-4">
+            <form method="POST" action="{{ route('store.register.submit') }}" novalidate class="space-y-4">
                 @csrf
                 <div>
                     <label for="name" class="block text-xs font-medium text-espresso mb-1.5">Nome completo</label>
-                    <input id="name" name="name" type="text" value="{{ old('name') }}" required autofocus class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                    <input
+                        id="name"
+                        name="name"
+                        type="text"
+                        autocomplete="name"
+                        value="{{ old('name') }}"
+                        required
+                        autofocus
+                        aria-invalid="@error('name') true @else false @enderror"
+                        class="w-full bg-paper border {{ $errors->has('name') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                    />
+                    @error('name')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
+
                 <div>
                     <label for="email" class="block text-xs font-medium text-espresso mb-1.5">E-mail</label>
-                    <input id="email" name="email" type="email" value="{{ old('email') }}" required class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                    <input
+                        id="email"
+                        name="email"
+                        type="email"
+                        autocomplete="email"
+                        value="{{ old('email') }}"
+                        required
+                        aria-invalid="@error('email') true @else false @enderror"
+                        class="w-full bg-paper border {{ $errors->has('email') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                    />
+                    @error('email')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
+
                 <div class="grid sm:grid-cols-2 gap-3">
                     <div>
                         <label for="phone" class="block text-xs font-medium text-espresso mb-1.5">WhatsApp / Telefone</label>
-                        <input id="phone" name="phone" data-mask="phone" type="tel" maxlength="15" value="{{ old('phone') }}" required placeholder="(11) 99999-9999" class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                        <input
+                            id="phone"
+                            name="phone"
+                            data-mask="phone"
+                            type="tel"
+                            autocomplete="tel"
+                            maxlength="15"
+                            value="{{ old('phone') }}"
+                            required
+                            placeholder="(11) 99999-9999"
+                            aria-invalid="@error('phone') true @else false @enderror"
+                            class="w-full bg-paper border {{ $errors->has('phone') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                        />
+                        @error('phone')
+                            <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                        @enderror
                     </div>
                     <div>
                         <label for="cpf" class="block text-xs font-medium text-espresso mb-1.5">CPF (opcional)</label>
-                        <input id="cpf" name="cpf" data-mask="cpf" type="text" maxlength="14" value="{{ old('cpf') }}" placeholder="000.000.000-00" class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                        <input
+                            id="cpf"
+                            name="cpf"
+                            data-mask="cpf"
+                            type="text"
+                            maxlength="14"
+                            value="{{ old('cpf') }}"
+                            placeholder="000.000.000-00"
+                            aria-invalid="@error('cpf') true @else false @enderror"
+                            class="w-full bg-paper border {{ $errors->has('cpf') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                        />
+                        @error('cpf')
+                            <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                        @enderror
                     </div>
                 </div>
+
                 <div class="grid sm:grid-cols-2 gap-3">
                     <div>
                         <label for="password" class="block text-xs font-medium text-espresso mb-1.5">Senha (mín. 8 caracteres)</label>
-                        <input id="password" name="password" type="password" required minlength="8" class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autocomplete="new-password"
+                            required
+                            minlength="8"
+                            aria-invalid="@error('password') true @else false @enderror"
+                            class="w-full bg-paper border {{ $errors->has('password') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                        />
+                        @error('password')
+                            <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                        @enderror
                     </div>
                     <div>
                         <label for="password_confirmation" class="block text-xs font-medium text-espresso mb-1.5">Confirmar senha</label>
-                        <input id="password_confirmation" name="password_confirmation" type="password" required minlength="8" class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                        <input
+                            id="password_confirmation"
+                            name="password_confirmation"
+                            type="password"
+                            autocomplete="new-password"
+                            required
+                            minlength="8"
+                            class="w-full bg-paper border {{ $errors->has('password') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                        />
                     </div>
                 </div>
 

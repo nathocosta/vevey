@@ -6,23 +6,53 @@
                 <p class="text-sm text-espresso-soft mt-1">Acompanhe seus pedidos e endereços salvos na Vevey Doces.</p>
             </div>
 
+            @if (session('status'))
+                <div class="p-3.5 rounded-xl bg-positive-soft text-positive text-xs font-medium">
+                    {{ session('status') }}
+                </div>
+            @endif
+
             @if ($errors->any())
-                <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-1">
+                <div role="alert" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-1">
                     @foreach ($errors->all() as $error)
                         <p>{{ $error }}</p>
                     @endforeach
                 </div>
             @endif
 
-            <form method="POST" action="{{ route('store.login.submit') }}" class="space-y-4">
+            <form method="POST" action="{{ route('store.login.submit') }}" novalidate class="space-y-4">
                 @csrf
                 <div>
                     <label for="email" class="block text-xs font-medium text-espresso mb-1.5">E-mail</label>
-                    <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                    <input
+                        id="email"
+                        name="email"
+                        type="email"
+                        autocomplete="email"
+                        value="{{ old('email') }}"
+                        required
+                        autofocus
+                        aria-invalid="@error('email') true @else false @enderror"
+                        class="w-full bg-paper border {{ $errors->has('email') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                    />
+                    @error('email')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
                 <div>
                     <label for="password" class="block text-xs font-medium text-espresso mb-1.5">Senha</label>
-                    <input id="password" name="password" type="password" required class="w-full bg-paper border hairline focus:border-espresso/40 focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none" />
+                    <input
+                        id="password"
+                        name="password"
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                        aria-invalid="@error('password') true @else false @enderror"
+                        class="w-full bg-paper border {{ $errors->has('password') ? 'border-rose-400 focus:border-rose-500' : 'hairline focus:border-espresso/40' }} focus:bg-porcelain rounded-lg px-3.5 h-10 text-sm text-espresso outline-none"
+                    />
+                    @error('password')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
                 </div>
                 <label class="flex items-center gap-2 text-xs text-espresso-soft cursor-pointer">
                     <input type="checkbox" name="remember" class="accent-brand-600 rounded" />

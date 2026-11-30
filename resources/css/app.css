@@ -49,6 +49,26 @@
         font-family: var(--font-sans);
         color: var(--color-espresso);
         background-color: var(--color-paper);
+        user-select: none;
+        -webkit-user-select: none;
+        caret-color: transparent;
+    }
+
+    input,
+    textarea,
+    select,
+    [contenteditable='true'] {
+        user-select: text;
+        -webkit-user-select: text;
+        caret-color: auto;
+    }
+
+    .select-text,
+    .select-all,
+    code,
+    pre {
+        user-select: text;
+        -webkit-user-select: text;
     }
 
     h1,

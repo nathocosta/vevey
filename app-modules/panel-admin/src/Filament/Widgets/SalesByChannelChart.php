@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Filament\Widgets;
 
+use App\Models\User;
 use Filament\Widgets\ChartWidget;
+use Illuminate\Support\Facades\Auth;
 use Override;
 use Vevey\Orders\Enums\OrderChannel;
 use Vevey\Orders\Enums\PaymentStatus;
 use Vevey\Orders\Models\Order;
+use Vevey\Permissions\Enums\Roles;
 
 final class SalesByChannelChart extends ChartWidget
 {
@@ -17,6 +20,16 @@ final class SalesByChannelChart extends ChartWidget
     protected ?string $heading = 'Vendas pagas por canal (R$)';
 
     protected ?string $maxHeight = '260px';
+
+    #[Override]
+    public static function canView(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user instanceof User
+            && $user->hasAnyRole([Roles::SuperAdmin->value, Roles::Admin->value]);
+    }
 
     #[Override]
     protected function getType(): string

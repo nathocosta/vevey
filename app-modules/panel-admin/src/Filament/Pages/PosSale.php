@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Filament\Pages;
 
+use App\Models\User;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -20,6 +21,7 @@ use Vevey\Orders\Enums\OrderChannel;
 use Vevey\Orders\Enums\PaymentMethod;
 use Vevey\Orders\Exceptions\OrderPlacementException;
 use Vevey\PanelAdmin\Filament\Resources\Orders\OrderResource;
+use Vevey\Permissions\Enums\Roles;
 
 /**
  * ADR 5: Counter sales (PDV) are recorded as `pos` orders (never manual stock edits).
@@ -62,6 +64,16 @@ final class PosSale extends Page
     public static function getNavigationGroup(): string
     {
         return __('panel-admin::orders.navigation_group');
+    }
+
+    #[Override]
+    public static function canAccess(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user instanceof User
+            && $user->hasAnyRole([Roles::SuperAdmin->value, Roles::Admin->value, Roles::Attendant->value]);
     }
 
     #[Override]

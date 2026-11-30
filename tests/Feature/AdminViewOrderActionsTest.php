@@ -10,7 +10,11 @@ use Vevey\Orders\Enums\FulfillmentStatus;
 use Vevey\Orders\Enums\OrderChannel;
 use Vevey\Orders\Enums\PaymentStatus;
 use Vevey\Orders\Models\Order;
+use Vevey\PanelAdmin\Filament\Pages\PosSale;
 use Vevey\PanelAdmin\Filament\Resources\Orders\Pages\ViewOrder;
+use Vevey\PanelAdmin\Filament\Widgets\SalesByChannelChart;
+use Vevey\PanelAdmin\Filament\Widgets\SalesOverviewStats;
+use Vevey\PanelAdmin\Filament\Widgets\TopSellingProductsWidget;
 use Vevey\Permissions\Enums\Roles;
 
 it('updates fulfillment status and confirms payment from ViewOrder admin page', function (): void {
@@ -50,4 +54,67 @@ it('updates fulfillment status and confirms payment from ViewOrder admin page', 
         ->assertHasNoActionErrors();
 
     expect($order->fresh()->payment_status)->toBe(PaymentStatus::Paid);
+});
+
+it('restricts financial widgets, PDV, and payment confirmation by role', function (): void {
+    $this->seed(PermissionSeeder::class);
+
+    $admin = User::factory()->create();
+    $admin->assignRole(Roles::Admin);
+
+    $attendant = User::factory()->create();
+    $attendant->assignRole(Roles::Attendant);
+
+    $logistics = User::factory()->create();
+    $logistics->assignRole(Roles::Logistics);
+
+    // Admin sees everything
+    $this->actingAs($admin);
+    expect(SalesByChannelChart::canView())->toBeTrue();
+    expect(TopSellingProductsWidget::canView())->toBeTrue();
+    expect(PosSale::canAccess())->toBeTrue();
+    Livewire::test(SalesOverviewStats::class)
+        ->assertSee('Faturamento (pedidos pagos)')
+        ->assertSee('Ticket médio')
+        ->assertSee('Pedidos em aberto');
+
+    // Attendant can use PDV, but cannot see financial revenue widgets
+    $this->actingAs($attendant);
+    expect(SalesByChannelChart::canView())->toBeFalse();
+    expect(TopSellingProductsWidget::canView())->toBeFalse();
+    expect(PosSale::canAccess())->toBeTrue();
+    Livewire::test(SalesOverviewStats::class)
+        ->assertDontSee('Faturamento (pedidos pagos)')
+        ->assertDontSee('Ticket médio')
+        ->assertSee('Pedidos em aberto');
+
+    // Logistics cannot see financial widgets, cannot access PDV, and cannot confirm payment
+    $this->actingAs($logistics);
+    expect(SalesByChannelChart::canView())->toBeFalse();
+    expect(TopSellingProductsWidget::canView())->toBeFalse();
+    expect(PosSale::canAccess())->toBeFalse();
+    Livewire::test(SalesOverviewStats::class)
+        ->assertDontSee('Faturamento (pedidos pagos)')
+        ->assertDontSee('Ticket médio')
+        ->assertSee('Pedidos em aberto')
+        ->assertSee('Alertas de estoque');
+
+    $order = Order::query()->create([
+        'number' => 'VV-2026-800002',
+        'channel' => OrderChannel::Web,
+        'payment_status' => PaymentStatus::Pending,
+        'fulfillment_status' => FulfillmentStatus::Pending,
+        'delivery_method' => DeliveryMethod::Pickup,
+        'customer_name' => 'Cliente Logistica',
+        'customer_email' => 'log@example.com',
+        'customer_phone' => '11999991111',
+        'subtotal_cents' => brl(2000),
+        'discount_cents' => brl(0),
+        'shipping_cents' => brl(0),
+        'total_cents' => brl(2000),
+    ]);
+
+    Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+        ->assertActionHidden('confirmPayment')
+        ->assertActionVisible('updateFulfillment');
 });

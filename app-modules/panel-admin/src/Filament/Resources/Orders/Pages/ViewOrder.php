@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Filament\Resources\Orders\Pages;
 
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -17,6 +18,7 @@ use Vevey\Orders\Enums\FulfillmentStatus;
 use Vevey\Orders\Enums\PaymentStatus;
 use Vevey\Orders\Models\Order;
 use Vevey\PanelAdmin\Filament\Resources\Orders\OrderResource;
+use Vevey\Permissions\Enums\Roles;
 
 final class ViewOrder extends ViewRecord
 {
@@ -30,7 +32,14 @@ final class ViewOrder extends ViewRecord
                 ->label('Confirmar pagamento')
                 ->icon(Heroicon::OutlinedCheckCircle)
                 ->color('success')
-                ->visible(fn (): bool => $this->getOrder()->payment_status === PaymentStatus::Pending)
+                ->visible(function (): bool {
+                    /** @var User|null $user */
+                    $user = Auth::user();
+
+                    return $this->getOrder()->payment_status === PaymentStatus::Pending
+                        && $user instanceof User
+                        && $user->hasAnyRole([Roles::SuperAdmin->value, Roles::Admin->value, Roles::Attendant->value]);
+                })
                 ->requiresConfirmation()
                 ->action(function (UpdateOrderStatus $updater): void {
                     $order = $this->getOrder();

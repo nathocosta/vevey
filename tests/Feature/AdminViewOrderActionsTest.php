@@ -5,6 +5,9 @@ declare(strict_types=1);
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Livewire\Livewire;
+use Vevey\Catalog\Models\Attribute;
+use Vevey\Catalog\Models\Category;
+use Vevey\Catalog\Models\Product;
 use Vevey\Customers\Models\Customer;
 use Vevey\Orders\Enums\DeliveryMethod;
 use Vevey\Orders\Enums\FulfillmentStatus;
@@ -95,6 +98,9 @@ it('restricts financial widgets, PDV, and payment confirmation by role', functio
     expect(TopSellingProductsWidget::canView())->toBeFalse();
     expect(PosSale::canAccess())->toBeFalse();
     expect($logistics->can('viewAny', Customer::class))->toBeFalse();
+    expect($logistics->can('viewAny', Category::class))->toBeFalse();
+    expect($logistics->can('viewAny', Attribute::class))->toBeFalse();
+    expect($logistics->can('viewAny', Product::class))->toBeTrue();
     expect($attendant->can('viewAny', Customer::class))->toBeTrue();
     Livewire::test(SalesOverviewStats::class)
         ->assertDontSee('Faturamento (pedidos pagos)')
@@ -119,5 +125,8 @@ it('restricts financial widgets, PDV, and payment confirmation by role', functio
 
     Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
         ->assertActionHidden('confirmPayment')
-        ->assertActionVisible('updateFulfillment');
+        ->assertActionVisible('updateFulfillment')
+        ->assertDontSee('Totais (snapshot histórico)')
+        ->assertDontSee('Ajustes e descontos')
+        ->assertSee('Itens do pedido');
 });

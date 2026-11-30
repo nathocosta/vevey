@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Filament\Resources\Orders\Schemas;
 
+use App\Models\User;
 use Brick\Money\Money;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
+use Vevey\Permissions\Enums\Roles;
 
 final class OrderInfolist
 {
     public static function configure(Schema $schema): Schema
     {
+        $canViewFinancials = self::canViewFinancials();
+
         return $schema->components([
             Section::make('Resumo do pedido')
                 ->columns(4)
@@ -55,6 +60,7 @@ final class OrderInfolist
                 ]),
 
             Section::make('Totais (snapshot histórico)')
+                ->visible($canViewFinancials)
                 ->columns(4)
                 ->schema([
                     TextEntry::make('subtotal_cents')
@@ -76,22 +82,25 @@ final class OrderInfolist
                 ->schema([
                     RepeatableEntry::make('items')
                         ->label('')
-                        ->columns(5)
+                        ->columns($canViewFinancials ? 5 : 3)
                         ->schema([
                             TextEntry::make('sku')->label('SKU')->fontFamily('mono'),
                             TextEntry::make('name')->label('Produto'),
                             TextEntry::make('quantity')->label('Qtd.'),
                             TextEntry::make('unit_price_cents')
                                 ->label('Unitário')
+                                ->visible($canViewFinancials)
                                 ->formatStateUsing(static fn ($state): string => self::formatMoney($state)),
                             TextEntry::make('total_cents')
                                 ->label('Total linha')
+                                ->visible($canViewFinancials)
                                 ->weight('semibold')
                                 ->formatStateUsing(static fn ($state): string => self::formatMoney($state)),
                         ]),
                 ]),
 
             Section::make('Ajustes e descontos')
+                ->visible($canViewFinancials)
                 ->schema([
                     RepeatableEntry::make('adjustments')
                         ->label('')
@@ -119,6 +128,15 @@ final class OrderInfolist
                         ]),
                 ]),
         ]);
+    }
+
+    private static function canViewFinancials(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user instanceof User
+            && $user->hasAnyRole([Roles::SuperAdmin->value, Roles::Admin->value, Roles::Attendant->value]);
     }
 
     private static function formatMoney(mixed $value): string

@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Filament\Resources\Orders\Tables;
 
+use App\Models\User;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 use Vevey\Orders\Enums\FulfillmentStatus;
 use Vevey\Orders\Enums\OrderChannel;
 use Vevey\Orders\Enums\PaymentStatus;
 use Vevey\PanelAdmin\Filament\Resources\Products\Tables\MoneyColumn;
+use Vevey\Permissions\Enums\Roles;
 
 final class OrdersTable
 {
@@ -44,6 +47,13 @@ final class OrdersTable
                     ->sortable(),
                 MoneyColumn::make('total_cents')
                     ->label('Total')
+                    ->visible(static function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+
+                        return $user instanceof User
+                            && $user->hasAnyRole([Roles::SuperAdmin->value, Roles::Admin->value, Roles::Attendant->value]);
+                    })
                     ->sortable(),
                 TextColumn::make('created_at')
                     ->label('Criado em')

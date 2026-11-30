@@ -32,6 +32,8 @@ return [
             AttributeValue::class => $manage,
         ],
         Roles::Attendant->value => $readOnly,
-        Roles::Logistics->value => $readOnly,
+        Roles::Logistics->value => [
+            Product::class => $read,
+        ],
     ],
 ];

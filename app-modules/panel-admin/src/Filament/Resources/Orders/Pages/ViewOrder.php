@@ -68,9 +68,13 @@ final class ViewOrder extends ViewRecord
                         ->rows(2),
                 ])
                 ->action(function (array $data, UpdateOrderStatus $updater): void {
+                    $status = $data['fulfillment_status'] instanceof FulfillmentStatus
+                        ? $data['fulfillment_status']
+                        : FulfillmentStatus::from((string) $data['fulfillment_status']);
+
                     $updater->handle(
                         order: $this->getOrder(),
-                        fulfillmentStatus: FulfillmentStatus::from((string) $data['fulfillment_status']),
+                        fulfillmentStatus: $status,
                         userId: Auth::id() ? (string) Auth::id() : null,
                         note: isset($data['note']) && $data['note'] !== '' ? (string) $data['note'] : null,
                     );

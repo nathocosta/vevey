@@ -16,14 +16,30 @@ use Filament\Widgets\AccountWidget;
 use Filament\Widgets\FilamentInfoWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Vevey\Catalog\Models\Product;
+use Vevey\Inventory\Models\StockLevel;
+use Vevey\Inventory\Models\StockMovement;
 use Vevey\PanelAdmin\Filament\Auth\Login;
 
 final class AdminPanelProvider extends PanelProvider
 {
+    /**
+     * The inventory declares no relation to another module (ADR 8), so the panel, which sits above all of them, gives
+     * stock rows their product (also one removed from the catalog, which keeps its history) and the origin of each movement (an order or a stock operation, through the morph map).
+     */
+    public function boot(): void
+    {
+        StockLevel::resolveRelationUsing('product', static fn (StockLevel $level): BelongsTo => $level->belongsTo(Product::class, 'product_id')->withTrashed());
+        StockMovement::resolveRelationUsing('product', static fn (StockMovement $movement): BelongsTo => $movement->belongsTo(Product::class, 'product_id')->withTrashed());
+        StockMovement::resolveRelationUsing('reference', static fn (StockMovement $movement): MorphTo => $movement->morphTo('reference', 'reference_type', 'reference_id'));
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -32,6 +48,7 @@ final class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(Login::class)
             ->strictAuthorization()
+            ->databaseNotifications()
             ->colors([
                 'primary' => Color::Amber,
             ])

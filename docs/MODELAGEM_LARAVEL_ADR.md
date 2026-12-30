@@ -191,7 +191,8 @@ Pergunta feita em 2026-11-03. Resposta:
   sem histórico só dá para corrigir o número, nunca achar onde divergiu.
 - O ledger compra: auditoria (quem, quando, por quê, referência), reconciliação na contagem física,
   reversão limpa (cancelamento = movimentação compensatória), idempotência via unique em
-  `(reference_type, reference_id, reason)`, relatórios (`GROUP BY` no ledger).
+  `(reference_type, reference_id, reason, product_id)` (com `product_id` desde 09/11, ver abaixo), relatórios
+  (`GROUP BY` no ledger).
 - Custo: um insert a mais por movimento e a disciplina de que **todo ajuste passa por um único serviço**.
   Nunca expor `on_hand` como campo editável no Filament; só uma ação "ajustar estoque" que grava movimentação.
 
@@ -216,14 +217,30 @@ Se aparecer um segundo local, adiciona `location_id` nas tabelas e, se precisar,
 | qty | integer, signed, NOT NULL, CHECK qty <> 0 | **única verdade**; positivo entra, negativo sai |
 | direction | string, **stored generated** | `CASE WHEN qty > 0 THEN 'in' ELSE 'out' END`; app nunca escreve |
 | reason | string (cast enum PHP) | `purchase`, `sale`, `return`, `adjustment` |
-| reference_type / reference_id | string / uuid (`uuidMorphs`) | polimórfico: order, purchase, adjustment |
+| reference_type / reference_id | string / uuid (sem índice próprio: a unique abaixo cobre a busca) | polimórfico: `orders` (venda, devolução) ou `stock_operations` (entrada, contagem); ver abaixo |
 | balance_after | integer | saldo do produto após o movimento, gravado sob lock |
 | user_id | FK users nullable | quem fez |
 | note | text nullable | |
 | created_at | timestampTz | |
 
+CHECKs no Postgres (atualizado 20/12): `qty <> 0` e **sinal coerente com o motivo** (`stock_movements_reason_sign_check`):
+`purchase` e `return` só positivos, `sale` só negativo, `adjustment` qualquer sinal diferente de zero.
+O model recusa update e delete (append-only também na aplicação, não só por convenção).
+
 Unique: `(reference_type, reference_id, reason, product_id)` como guarda de idempotência (webhook repetido não baixa duas vezes).
 Corrigido em 09/11: sem `product_id` na chave, um pedido com mais de um produto não conseguiria gravar a segunda linha `sale`.
+Consequência (registrada em 20/12): **cada pedido dá baixa de cada produto uma vez, com a quantidade final**. Uma segunda
+baixa do mesmo produto no mesmo pedido é tratada como repetição e ignorada, sem erro. Premissa: a Vevey não entrega pedido
+em partes. Se passar a entregar, a referência da venda deixa de ser o pedido e passa a ser a entrega (como a issue #8
+propõe para devoluções).
+
+Referência conferida antes de gravar (decidido 20/12): quando a referência vem de outro módulo (devolução, venda no
+balcão), o inventory confere que o `reference_type` está no morph map e que o registro existe, e recusa com
+`InvalidArgumentException` antes de gravar. Uma referência errada não poderia ser corrigida depois (o ledger é
+append-only) e derrubaria a tela de movimentações do painel, que carrega a origem de todas as linhas da página. A conferência é pelo morph map,
+sem importar o módulo de origem. Um teste garante que o alias `'orders'` que o inventory grava é o do morph map do orders.
+Um id que não é UUID também é recusado com `InvalidArgumentException`. Ids de produto e de referência são comparados em
+minúsculas, como o Postgres imprime UUIDs.
 
 Discussão sobre `direction`:
 - Pergunta: não é mais legível ter `qty_in`/`qty_out` em vez de qty negativa? Resposta: duas colunas criam
@@ -234,23 +251,65 @@ Discussão sobre `direction`:
   escrita. Para esta coluna isso é irrelevante, então mantém. Se um dia mudar, migration de drop/recreate.
 - Sem enum nativo: `direction` e `reason` são `string`.
 
+**`stock_operations`** (cabeçalho de entrada e contagem, decidido 20/12; append-only)
+
+| coluna | nota |
+|---|---|
+| id | uuid, gerado quando o formulário do painel abre: clicar duas vezes em enviar grava uma vez só |
+| type | `receipt` (entrada: nota de fornecedor ou produção da cozinha) ou `count` (contagem) |
+| document | nullable; número da nota |
+| user_id | FK users nullable |
+| note | nullable |
+| created_at | timestampTz |
+
+- Os movimentos de entrada (`purchase`) e de contagem (`adjustment`) referenciam a operação (`reference_type = 'stock_operations'`).
+  Sem ela não haveria o que pôr em `reference_id`, e a unique do ledger não protegeria contra o duplo envio.
+- Uma contagem sem nenhuma diferença deixa só a linha da operação (registro de que a contagem aconteceu).
+- Contagem: a pessoa informa o **valor contado**, nunca a diferença; o sistema calcula a diferença sob o lock e grava o ajuste.
+- O id da operação volta do formulário: um id que não é UUID vira erro de validação, e o id de uma operação de outro tipo
+  (entrada reaproveitada numa contagem) é recusado em vez de passar como repetição (atualizado 30/12).
+- Produção da cozinha entra como `receipt`/`purchase`; não há motivo novo no ledger.
+
 **`stock_reservations`**
 
 | coluna | nota |
 |---|---|
-| order_id, product_id, qty | |
+| order_id | FK orders (índice próprio) |
+| product_id, qty | FK products; CHECK `qty > 0` |
 | status | `active`, `fulfilled`, `released` (string + enum PHP) |
 | expires_at | timestampTz |
+| resolved_at | timestampTz nullable (atualizado 20/12): quando virou `fulfilled` ou `released`; CHECK `(status = 'active') = (resolved_at is null)` |
 | created_at / updated_at | |
+
+- Índice único parcial `(order_id, product_id) where status = 'active'`: uma reserva ativa por pedido e produto.
+- Reservar de novo o mesmo carrinho é repetição (não muda nada); um carrinho diferente é recusado (`OrderAlreadyReserved`):
+  o orders libera a reserva antiga e reserva de novo. A comparação usa as reservas `active` e `fulfilled` do pedido
+  (atualizado 30/12): depois do pagamento, uma nova tentativa de reservar não segura o estoque de novo. Antes de comparar,
+  as reservas vencidas do pedido são liberadas, então um produto que saiu do carrinho não bloqueia o carrinho novo.
+- **Lock por pedido** (atualizado 30/12): o lock de `stock_levels` é por produto e não serializa duas chamadas do mesmo
+  pedido com produtos diferentes (carrinhos {A} e {B} ao mesmo tempo reservariam os dois). Reservar, concretizar,
+  liberar e vender no balcão pegam antes um advisory lock do Postgres pelo `order_id` (`pg_advisory_xact_lock`, solto
+  no fim da transação), sempre antes dos produtos. Não toca na tabela `orders`. Entrada e contagem fazem o mesmo pelo
+  id da operação.
+- `expires_at` é convertido para o fuso do app antes de gravar: o Laravel grava a data sem o offset, e uma expiração
+  montada em UTC seguraria o estoque por 3h30 em vez de 30 min.
 
 - Criada no checkout, antes do pagamento. Não toca no ledger.
 - Pagamento confirmado → `fulfilled` + movimento `sale` no ledger (decidido 03/11: saída no pagamento confirmado).
+- Pedido que reservou e é pago **no balcão** (decidido 20/12): a venda de balcão (`SellWithoutReservation`) fecha as
+  reservas do pedido na mesma transação: `fulfilled` para o que foi vendido, `released` para o que o cliente não levou.
+  Grava a quantidade final numa linha só, inclusive quando o cliente leva mais ou menos do que reservou. Assim o estoque
+  não conta a mesma unidade como vendida e reservada, qualquer que seja a Action que o orders chamar.
 - Cancelamento / expiração → `released`. Nada no ledger.
+- **Devolução** (atualizado 20/12): o inventory não define o que é uma devolução; quem chama manda a referência. Até o orders
+  decidir como registra devoluções, vale uma devolução por produto por pedido (a mesma unique do ledger). Devolução parcial
+  em mais de uma vez está na issue #8.
 - **Pix pago depois da expiração** (reserva já `released`, pagamento confirmado depois): **adiado (09/11)**, decidir no futuro. Opções:
   (a) baixar mesmo assim com movimento `sale` e alerta, aceitando saldo negativo como exceção ao "site e WhatsApp não ficam
   negativos"; (b) só baixar se houver saldo disponível, senão o pedido vai para tratamento manual (estorno ou espera de reposição).
 - **Expiração lazy**: `reserved` conta só `active AND expires_at > now()`. Job no scheduler marca `released`
-  periodicamente para limpar, mas a correção não depende do job rodar.
+  periodicamente para limpar, mas a correção não depende do job rodar. **Garantido em 20/12** calculando o reservado na
+  leitura (ver "Disponível calculado na leitura" abaixo): uma reserva para de contar no instante em que vence, com ou sem job.
 
 **`stock_levels`** (cache de saldo, uma linha por produto)
 
@@ -258,13 +317,56 @@ Discussão sobre `direction`:
 |---|---|
 | product_id | PK/unique |
 | on_hand | saldo físico = SUM(stock_movements.qty) |
-| reserved | SUM(reservations active não expiradas) |
-| available | gerado: `on_hand - reserved` |
 | reorder_point | estoque mínimo para alerta (o que Richard chamava de "SKU" no início) |
 
 - Atualizada **na mesma transação** que insere no ledger, com `lockForUpdate`.
 - Para evitar deadlock em pedidos com vários itens: travar as linhas **ordenadas por `product_id`**.
-- Pode ser recomputada do ledger a qualquer momento (`stock:rebuild`).
+- A linha também é o lock de toda mudança de estoque do produto, inclusive reserva, que não toca em `on_hand`.
+- `on_hand` pode ser recomputado do ledger a qualquer momento com `stock:rebuild` (decidido 20/12: só comando manual,
+  sem botão no painel). Mostra a divergência e pede confirmação (`--force` sem terminal), aceita `--dry-run` e
+  `--product=`; corrige só `stock_levels`, nunca grava movimento nem reescreve `balance_after` antigo.
+- Reconciliação diária (job no scheduler): compara `on_hand` com o ledger e **só avisa** (log de warning e evento
+  `StockLevelDiverged`); nunca corrige sozinha.
+- Alertas: `StockBelowReorderPoint` quando o saldo cruza o ponto de reposição (também quando o ponto é definido acima do
+  saldo atual) e `StockWentNegative` quando uma venda no balcão cruza o zero. Os dois disparam uma vez por cruzamento.
+- Quem é avisado (provisório, 30/12, até a issue #9 decidir): o `panel-admin` escuta os três eventos (incluindo
+  `StockLevelDiverged`) e manda notificação no sininho do painel para Admin e Logistics, com link para as movimentações
+  do produto. As notificações do Filament vão para a fila: em produção precisa de um worker rodando.
+- `reserved` e `available` **não são colunas** (decidido 20/12, abaixo).
+
+#### Disponível calculado na leitura (decidido 2026-12-20)
+
+Problema: "reserva vencida" depende do relógio. Às 14:30, quando uma reserva vence, nada acontece no banco, então uma
+coluna `reserved` gravada só fica certa se alguém a reescrever nessa hora. Na primeira versão quem fazia isso era o job
+do scheduler. Com o scheduler parado, painel e vitrine passariam a mostrar estoque preso indefinidamente, e o site
+recusaria vendas que tinham estoque, sem nenhum aviso (o próprio job de reconciliação também roda pelo scheduler).
+
+Decisão:
+
+- `reserved = SUM(qty) das reservas active com expires_at > agora`, `available = on_hand - reserved`, calculados **na
+  hora da leitura**, numa única instrução SQL (on_hand e reservas lidos no mesmo instante).
+- **Um lugar só**: `Vevey\Inventory\Support\StockAvailability`. `forProducts([...])` devolve um
+  `StockAvailabilityData` por produto (onHand, reserved, available); `withAvailable($query)` acrescenta as colunas a
+  uma consulta de saldos, para listas que paginam, ordenam ou filtram (painel). Painel, vitrine, orders e as próprias
+  Actions do inventory (o `ReserveStock` checa o saldo por ela, sob o lock) usam esse método; ninguém escreve a conta de novo.
+- A definição de "reserva que segura estoque" é o scope `holding($at)` de `StockReservation`; só o `StockAvailability` o usa.
+- "Agora" é o relógio da aplicação (o mesmo que grava `expires_at`), passado como parâmetro, nunca o `now()` do banco.
+- O job de expiração vira **só limpeza**: marca `released` as reservas vencidas. Se parar, o status de linhas antigas
+  fica atrasado, mas nenhuma conta muda. O `ReserveStock` continua marcando como `released` as vencidas dos produtos que
+  trava, porque o índice único parcial permite uma reserva `active` por pedido e produto.
+- Reconciliação e `stock:rebuild` cuidam só de `on_hand` (o único valor guardado).
+
+Garantia (testes que falham se alguém duplicar a consulta):
+
+- `StockReservation` só pode ser usado dentro de `Vevey\Inventory` (arch): painéis e outros módulos não leem reservas.
+- Comparação com `expires_at` só existe no model `StockReservation`; `->holding(` e a soma de reservas só existem em
+  `StockAvailability` (varredura do código de `app/` e `app-modules/*/src`).
+- Teste de consistência: com uma reserva vencida e o job parado, painel, recusa de reserva (`InsufficientStock`) e
+  `StockAvailability` dão o mesmo número.
+
+Custos aceitos: filtrar ou ordenar a vitrine por disponibilidade soma as reservas de cada produto na consulta (irrelevante
+no porte atual; se crescer muito, view materializada); quem olha a tabela de reservas direto precisa tratar
+"active e vencida" como vencida.
 
 ### 4.4 Reservations vs Redis
 
@@ -452,6 +554,34 @@ WhatsApp, troca de número, outra plataforma no futuro), não sobre credencial. 
 `customers.email` + `customers.password` (ambos nullable; cliente de WhatsApp existe sem login). Sem `UserProvider`
 custom. Se um dia houver "login por WhatsApp", a identidade vira credencial como decisão separada.
 
+**Implementação no módulo `customers` (decidido 2026-12-19):**
+
+- **Telefone:** normalizador próprio (`ContactNormalizer`), sem `libphonenumber`. Sem `+`, o número é tratado como
+  brasileiro (DDD + 8 ou 9 dígitos) e vira E.164 `+55...`; com `+55` passa pela mesma validação; com outro código de
+  país é aceito como foi digitado. Instagram é guardado sem `@` e em minúsculas.
+- **Email de login também é contato:** o cadastro com `customers.email` cria uma identidade `email` com o mesmo valor.
+  Trocar o email de login é tarefa do `panel-site`, que também decide quando um email de contato vira login.
+- **CPF e email únicos incluindo clientes excluídos:** os uniques parciais ignoram `deleted_at`, para a atendente
+  restaurar o cliente em vez de cadastrar outro. Excluir o cliente não aposenta as identidades dele.
+- **`customers.email_verified_at`** existe desde já, para o `MustVerifyEmail` do `panel-site`.
+- **Busca de cliente no painel:** nome por `ILIKE`, CPF exato e contatos (aposentados inclusive) pelo valor
+  normalizado. O "nunca `ILIKE`" da ADR 6 vale para a busca de produto; a lista de clientes é pequena e a busca por nome
+  é só apoio à busca por contato.
+- **Busca por contato:** um resultado por cliente, com o contato mais relevante (ativo antes de aposentado, principal
+  antes dos outros). Na lista do painel, o cliente achado por um número aposentado mostra "Número antigo: ..." abaixo do
+  contato principal.
+- **Cliente excluído é só leitura no domínio:** as actions e o `addContact` recusam com `CustomerIsDeleted` até o
+  cliente ser restaurado. Ninguém exclui cliente de vez, nem o super admin: os contatos são histórico e o
+  `restrictOnDelete` impede.
+- **Conta na loja** exige email e senha; o cadastro recusa senha sem email.
+- **Endereços:** CEP com 8 dígitos, validado no model e por CHECK no Postgres. A UF é o enum `BrazilianState`
+  (cast no model), sem CHECK no banco.
+- **RBAC:** Administrador gerencia e restaura clientes; Atendente cadastra e edita clientes, contatos e endereços, mas
+  não apaga nada; Logística só lê, pela página de visualização do cliente. Ninguém apaga identidade (é aposentada).
+- **Adiado para o `panel-site`:** policy de dono (o cliente só vê os próprios dados; a `ModelPolicy` atual é tipada
+  para `User`), password broker `passwords.customers` e passar o email para minúsculas antes do `Auth::attempt`.
+- **`orders.customer_id`:** a FK para `customers` é criada por uma migration do módulo `orders`.
+
 ---
 
 ## 10. Cruzamento com o documento de requisitos do TCC (2026-11-03)
@@ -483,7 +613,8 @@ DER, diagramas de sequência). Ele responde parte das perguntas abertas, erra em
 - **Cupom** (Tela 4) e **preço à vista no Pix** (Telas 2 e 3): confirmam `coupons` e `order_adjustments`. Desconto Pix é ajuste, não segundo preço.
 - **`preco_promocional`** → `products.promo_price_cents` nullable. O snapshot na linha guarda o cobrado.
 - **Código de rastreio e frete nomeado** ("Sedex Expresso", "Frete Vevey Grátis") → `orders.tracking_code`, `orders.shipping_method`.
-- **Busca de cliente por telefone** (RF013) → índice em `customers.phone`. Motiva a decisão aberta de cliente sem senha.
+- **Busca de cliente por telefone** (RF013) → ~~índice em `customers.phone`~~ superado pela ADR 7: busca em
+  `customer_identities` pelo valor normalizado. Motivou a decisão de cliente sem senha.
 - **Histórico de status com responsável** (RNF011) → `order_status_histories.user_id`. Já previsto.
 - **Carrinho persistente** (RF003) sem tabela no DER. Se for entre dispositivos, precisa de `carts`.
 - **Lista de desejos e avaliações** nos protótipos, em nenhum requisito. Decoração até alguém pedir (`wishlists`, `reviews`).
@@ -517,6 +648,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Saldo negativo no balcão | decidido 03/11: sim, com alerta; site e WhatsApp não |
 | Unique do ledger | **corrigido 09/11**: `(reference_type, reference_id, reason, product_id)` |
 | Pix pago após expirar a reserva | **adiado 09/11**: baixar com alerta (pode negativar) ou tratamento manual |
+| Reservado e disponível | **decidido 20/12**: calculados na leitura em `StockAvailability` (um método só, garantido por teste); job de expiração é só limpeza |
 | Saída de estoque | decidido 03/11: no pagamento confirmado |
 | Variantes | decidido 03/11: catálogo plano, cada cor é um produto |
 | Filtro por cor e tipo | decidido 03/11: atributos genéricos; busca por texto com GIN |
@@ -538,6 +670,12 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Login da loja | **decidido 2026-11-08**: padrão Laravel em `customers.email`/`password`; identidades são só contatos |
 | Hospedagem do Postgres | **decidido 15/11**: não será Supabase; provedor a definir |
 | Qualidade da busca por texto | **em aberto 15/11**: limitações do full text em português (ADR 9, issue #5) |
+| Entrada e contagem de estoque | **decidido 20/12**: cabeçalho `stock_operations` (receipt/count), id gerado ao abrir o formulário |
+| Permissões de estoque | **decidido 20/12**: reaproveitam o CRUD (`create_stock_operations`, `update_stock_levels`); ninguém edita movimento |
+| Devolução no estoque | **decidido 20/12, provisório**: referência dada por quem chama, uma por produto por pedido; parcial na issue #8 |
+| `stock:rebuild` | **decidido 20/12**: só comando manual; reconciliação diária só avisa |
+| Fuso da conexão com o Postgres | **decidido 30/12**: a conexão usa o fuso do app (`APP_TIMEZONE`); sem isso, banco em UTC faz reserva recente parecer vencida |
+| Alertas de estoque | **provisório 30/12**: sininho do painel para Admin e Logistics; quem recebe e por onde na issue #9 |
 
 ---
 
@@ -547,7 +685,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 users (+ tabelas do módulo RBAC), customers, customer_identities, customer_addresses
 categories, products, category_product
 attributes, attribute_values, attribute_value_product
-stock_movements, stock_reservations, stock_levels
+stock_operations, stock_movements, stock_reservations, stock_levels
 orders, order_items, order_adjustments, order_status_histories (carts? wishlists? reviews? só se pedidos)
 payments, payment_events, payment_refunds
 coupons
@@ -573,7 +711,7 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 | Módulo | Tabelas | Responsabilidade | Depende de |
 |---|---|---|---|
 | `catalog` | categories, products, category_product, attributes, attribute_values, attribute_value_product, media | Produto/SKU, preço e preço promocional, atributos para filtro, busca fullText | — |
-| `inventory` | stock_movements, stock_reservations, stock_levels | Reservar, liberar, baixar, ajustar, entrada, inventário, expirar reservas | — (só FK para `products`; trabalha com `product_id`) |
+| `inventory` | stock_operations, stock_movements, stock_reservations, stock_levels | Reservar, liberar, baixar, ajustar, entrada, inventário, expirar reservas; responder o disponível (`StockAvailability`, único lugar) | — (FKs para `products`, `orders` em `stock_reservations.order_id` e `users`; trabalha com IDs; nenhuma relação Eloquent com outro módulo, nem `morphTo`: o `reference` da tela de movimentações é registrado pelo `panel-admin`) |
 | `customers` | customers, customer_identities, customer_addresses | Model `Customer` autenticável (guard `customers`), contatos, endereços | — |
 | `orders` | orders, order_items, order_adjustments, order_status_histories, coupons | Serviço único de criação de pedido (web, pos, whatsapp), status, snapshots, cupom, desconto Pix, frete e rastreio (frete sem cálculo por enquanto, ver abaixo) | catalog, inventory, customers, payments |
 | `payments` | payments, payment_events, payment_refunds | Cobrança 1:N, Pix com expiração, pagamento manual no balcão, webhook idempotente, estorno; contrato `PaymentGateway` | — (FK `order_id`; avisa por evento `PaymentConfirmed`) |
@@ -599,7 +737,7 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 ### Comunicação entre módulos (decidido 2026-11-09)
 
 **Banco é relacional, código tem direção.** FK entre tabelas de módulos diferentes é normal (`foreignIdFor`/`foreignUuid`,
-`payments.order_id`, `stock_reservations.order_id`). Só `stock_movements` usa morph, porque referencia pedido, compra ou ajuste.
+`payments.order_id`, `stock_reservations.order_id`). Só `stock_movements` usa morph, porque referencia um pedido (`orders`) ou uma operação de estoque (`stock_operations`).
 Cuidado único: a migration da tabela referenciada precisa ter timestamp anterior.
 
 **Camadas do código PHP** (um módulo só importa os de baixo):
@@ -615,7 +753,9 @@ permissions, app/                             ← usados por todos
 **Regras:**
 1. **Descer = action + DTO.** O módulo de cima chama a action do de baixo passando um DTO e recebe um DTO. Usar quando o
    chamador precisa da resposta ou da falha na hora: reservar estoque, criar cobrança (devolve o QR Code), ler produto para
-   o snapshot.
+   o snapshot. Ler disponibilidade de estoque é `StockAvailability::forProducts()` do inventory, que devolve
+   `StockAvailabilityData`; nenhum módulo, nem os painéis, consulta `stock_reservations` direto (decidido 20/12, ADR 2,
+   garantido por teste).
 2. **Subir = evento de domínio.** O módulo de baixo anuncia um fato no passado; o de cima tem o listener. Usar quando o
    emissor não precisa saber quem reage: `PaymentConfirmed`, `PaymentExpired`, `StockBelowReorderPoint`.
 3. **Um sentido por par de módulos.** Escutar um evento também é depender (o listener importa a classe do evento). Então
@@ -676,6 +816,10 @@ entra em `orders`.
 
 - Ações que não são CRUD (registrar venda no PDV, ajustar estoque, cancelar/estornar pedido, ver relatórios): estender o
   `PermissionsEnum` ou criar permissões avulsas. Decidir ao implementar.
+  **Estoque decidido 20/12**: reaproveita o CRUD, sem estender o enum. `create_stock_operations` = lançar entrada e contagem;
+  `update_stock_levels` = definir o ponto de reposição. Movimentos, saldos e reservas só são escritos pelas Actions: as
+  policies negam o resto até para o SuperAdmin. Admin: ver tudo, lançar operações e definir ponto de reposição. Logistics:
+  ver tudo e lançar operações. Attendant: só ver.
 
 ---
 

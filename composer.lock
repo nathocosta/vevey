@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1f069bc3ceeb261dfb920fadafc3d30a",
+    "content-hash": "cf5034d56af575444d2b5a5455234a26",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -10356,6 +10356,38 @@
                     "Vevey\\Customers\\Tests\\": "tests/",
                     "Vevey\\Customers\\Database\\Factories\\": "database/factories/",
                     "Vevey\\Customers\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "vevey/inventory",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/inventory",
+                "reference": "1e2b7ed510a8b7c13742c3431ba40bbe19ed2c85"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Vevey\\Inventory\\Providers\\InventoryServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Vevey\\Inventory\\": "src/",
+                    "Vevey\\Inventory\\Tests\\": "tests/",
+                    "Vevey\\Inventory\\Database\\Factories\\": "database/factories/",
+                    "Vevey\\Inventory\\Database\\Seeders\\": "database/seeders/"
                 }
             },
             "license": [

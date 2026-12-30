@@ -9,6 +9,7 @@ use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Vevey\Catalog\Database\Seeders\CatalogSeeder;
 use Vevey\Customers\Database\Seeders\CustomersSeeder;
+use Vevey\Inventory\Database\Seeders\InventorySeeder;
 use Vevey\Permissions\Enums\Roles;
 
 class DatabaseSeeder extends Seeder
@@ -17,7 +18,7 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database for local use: roles and permissions, one staff user per role
-     * (password `password`; admin@vevey.com is the super admin), a sample catalog and sample customers.
+     * (password `password`; admin@vevey.com is the super admin), a sample catalog, its opening stock and sample customers.
      */
     public function run(): void
     {
@@ -44,6 +45,7 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->call(CatalogSeeder::class);
+        $this->call(InventorySeeder::class);
         $this->call(CustomersSeeder::class);
     }
 }

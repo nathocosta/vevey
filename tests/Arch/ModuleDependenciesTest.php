@@ -10,6 +10,7 @@ $layers = [
     'Vevey\Catalog' => 'base',
     'Vevey\Orders' => 'orchestrator',
     'Vevey\PanelAdmin' => 'interface',
+    'Vevey\Payments' => 'base',
     'Vevey\Permissions' => 'shared',
 ];
 

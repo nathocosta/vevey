@@ -22,6 +22,7 @@
         "vevey/catalog": "*",
         "vevey/orders": "*",
         "vevey/panel-admin": "*",
+        "vevey/payments": "*",
         "vevey/permissions": "*"
     },
     "require-dev": {

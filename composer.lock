@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6e0f0ce42e8d3d8ea33dceac7ab02a62",
+    "content-hash": "576074d065d07b0e3ffb5a841b3dbf0b",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -10388,6 +10388,38 @@
                     "Vevey\\PanelAdmin\\Tests\\": "tests/",
                     "Vevey\\PanelAdmin\\Database\\Factories\\": "database/factories/",
                     "Vevey\\PanelAdmin\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "vevey/payments",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/payments",
+                "reference": "a75ae6a8dee82192824f1d691dcd7a188039b72d"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Vevey\\Payments\\Providers\\PaymentsServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Vevey\\Payments\\": "src/",
+                    "Vevey\\Payments\\Tests\\": "tests/",
+                    "Vevey\\Payments\\Database\\Factories\\": "database/factories/",
+                    "Vevey\\Payments\\Database\\Seeders\\": "database/seeders/"
                 }
             },
             "license": [

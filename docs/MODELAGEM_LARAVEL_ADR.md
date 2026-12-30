@@ -77,8 +77,104 @@ Regras transversais, todas decididas em 2026-11-02:
 
 **Pagamentos.**
 - `payments` 1:N com o pedido: `amount_cents`, `method`, `provider`, `provider_id`, `status`, `expires_at`, `paid_at`.
-- `payment_events`: payload bruto do webhook + chave de idempotência (`provider`, `event_id` unique).
+- `payment_events`: corpo e cabeçalhos brutos do webhook + chave de idempotência (`provider`, `event_id` unique).
 - Regra: **webhook dispara, GET no provedor é a verdade.** Nunca mudar status só pelo payload do webhook.
+
+**Detalhado na implementação do módulo `payments` (Richard, 2026-12-20):**
+- **A regra de ouro vale para toda transição**, não só para o webhook. Nem o payload do webhook nem as respostas de
+  criar cobrança, estornar ou cancelar gravam status: tudo passa por `SyncPaymentWithProvider`, que consulta o provedor
+  (`fetchCharge`) e grava o que ele responde. A cobrança sempre nasce `pending`, mesmo que o provedor responda "aprovado"
+  na criação. Única exceção: o pagamento manual do balcão, que não tem provedor.
+- **Regras da fronteira com o provedor** (decidido 2026-12-30; valem para todo módulo que fala com fora, como o frete):
+  - **Nenhuma linha muda de status sem uma resposta do provedor sobre aquele objeto.** Webhook avisa e timeout cria
+    dúvida: os dois só disparam uma consulta. Uma recusa explícita do provedor (`ChargeRefused`, `RefundRefused`) é
+    resposta; qualquer outro erro é "sem resposta".
+  - **"Não encontrado" não é resposta**: pode ser "ainda não aparece". Nada falha ou expira por tempo ou por não
+    aparecer na consulta. Única exceção: uma cobrança que o provedor **nunca respondeu** (sem `provider_id`) não moveu
+    dinheiro (o cliente não viu o QR, e o cartão só é confirmado com a resposta do provedor), então é fechada por nós
+    depois do prazo: o Pix como `expired` depois de vencer (mais 2 min), o cartão como `failed` depois de 24 horas.
+    Assim o pedido não fica preso a uma cobrança que ninguém pode pagar.
+  - **Nosso banco primeiro, depois o provedor**: a linha (cobrança ou estorno) é gravada e commitada antes da chamada, e o
+    id dela vai como chave de idempotência. Uma linha sem resposta fica `pending` e a varredura a retoma.
+  - **Reenviar só a provedor idempotente** (`PaymentGateway::supportsIdempotency()`; a API Pix do Banco Central já usa o
+    nosso id em `PUT /cob/{txid}` e `PUT /pix/{e2eid}/devolucao/{id}`). Sem idempotência, a linha fica pendente e a
+    varredura avisa uma pessoa depois de 1 hora. O pior caso é demora, nunca dinheiro em dobro.
+  - **Depois de chamar o provedor, nenhum erro volta para quem chamou**: a cobrança ou o estorno volta como está
+    (`pending`, `failed` ou o que a consulta disser). Um erro faria o orders tentar de novo, ou desfazer a linha, e a
+    atendente estornar de novo.
+- **Criar cobrança nunca move dinheiro** (decidido 2026-12-30): o Pix é pago pelo cliente; o cartão é confirmado pelo
+  cliente no navegador (com 3DS), nunca cobrado direto do servidor. Uma cobrança aberta que ninguém paga só expira.
+- **O orders chama `CreateCharge` depois do commit do pedido**, nunca dentro da própria transação (decidido 2026-12-30):
+  um rollback do pedido deixaria uma cobrança aberta sem pedido. Fica no docblock e num teste do orders, sem checagem no
+  código.
+- **Cobrança aberta é reaproveitada** (decidido 2026-12-30): `CreateCharge` para um pedido com cobrança `pending` do mesmo
+  valor e método devolve essa cobrança (mesmo QR) em vez de abrir outra; pedido já pago é recusado (`OrderAlreadyPaid`).
+  Não reaproveita a que teve cancelamento pedido, a sem resposta que não pode ser reenviada (provedor sem idempotência)
+  nem a que vence antes da expiração pedida: esta é cancelada e substituída. A recusa de pedido já pago vale
+  inclusive no balcão (`RecordManualPayment`), para um duplo clique não anunciar dois pagamentos. As duas ações rodam sob
+  um lock por pedido no cache. Pagamento dividido num mesmo pedido continua adiado.
+- `method`: `pix`, `credit_card`, `debit_card`, `cash`. Sem boleto: compensa em dias e a reserva de estoque dura minutos.
+  Online, só Pix e crédito; débito e dinheiro só no balcão, onde todo método é pagamento manual (cartão é a maquininha).
+  Pix sempre com expiração.
+- `status`: `pending`, `paid`, `failed`, `expired`, `cancelled`, `partially_refunded`, `refunded`.
+- `provider`: string no banco + enum PHP `PaymentProvider` (`manual`, `fake`). Cada `integration-*` acrescenta o seu case.
+- `pix_code` (text) guarda o copia-e-cola, para o cliente reabrir o QR sem consultar o provedor.
+- **Cancelamento** (`cancelled`): ao cancelar o pedido, o orders chama `CancelCharge`; o payments pede o cancelamento ao
+  provedor (`cancelCharge`, que não faz nada num provedor sem suporte) e depois consulta. Se a consulta disser pago
+  (cliente pagou no mesmo segundo), vale o item abaixo; se o provedor não cancelou, a varredura pede de novo por até 24
+  horas (cartão não expira, ficaria pagável); um Pix também fecha quando expirar. O pedido de
+  cancelamento fica gravado (`cancel_requested_at`): uma cobrança ainda sem resposta é reenviada com o mesmo id, para
+  achá-la no provedor, e cancelada; se o provedor seguir sem responder, a varredura cancela assim que ela abrir.
+- **Recusada, expirada ou cancelada que a consulta diz paga**: grava `paid` e anuncia `PaymentConfirmed`. O dinheiro entrou
+  (cartão recusado tentado de novo na mesma cobrança, Pix pago no último segundo). O que fazer com pedido e estoque nesse
+  caso continua adiado (ver ADR 2, "Pix pago depois da expiração").
+- **Estorno** em tabela própria `payment_refunds` (uma linha por estorno, parcial ou total): `amount_cents`, `status`
+  (`pending`, `succeeded`, `failed`), `provider_refund_id`, `reason`, `user_id` (quem pediu), `refunded_at`, `attempts` e
+  `next_attempt_at` (reenvio de um estorno sem resposta). O status do estorno vem do provedor, que prevalece sobre o
+  nosso; um estorno `succeeded` é final. Só estorno
+  `succeeded` conta como devolvido; um `pending` já reduz o que ainda pode ser estornado. Estorno feito direto no painel
+  do provedor aparece na próxima consulta, sem usuário. Permissão: `create_payment_refunds` (CRUD reaproveitado), só Admin.
+- **Webhook**: `POST /webhooks/payments/{provider}` no próprio `payments`, fora do grupo `web`. Grava o evento (corpo e
+  cabeçalhos exatamente como chegaram, para auditoria, além do que foi lido) e processa na fila; aviso repetido responde
+  200 sem reprocessar; aviso assinado sem id de evento responde 400 e não é gravado; aviso assinado sem id de cobrança
+  (evento de conta, de saque) responde 200 e é ignorado, para o provedor não reenviar sem parar; cabeçalhos cujo nome
+  indica credencial ou cookie (`authorization`, `cookie`, `token`, `secret`, `password`, `api-key`) não são gravados. Aviso de cobrança ainda desconhecida fica pendente e é tentado de novo (o job
+  tenta por prazo, não por número de tentativas, e é único por evento enquanto vive); só depois de 1 hora é dado como
+  perdido e registrado no log.
+- **Varreduras** (`payments:reconcile`) a cada 5 min (scheduler registrado no módulo; só pagamentos do provedor ligado,
+  e nada sem provedor ligado):
+  - cobranças sem resposta (`pending` sem `provider_id`): reenviadas com o mesmo id a provedor idempotente, por até 24
+    horas, nunca depois de vencidas (o cliente não viu o QR, e o provedor recusaria uma expiração no passado); depois do
+    prazo, fechadas (ver a exceção da regra de ouro);
+  - cobranças com cancelamento pedido que o provedor não cancelou: cancelamento pedido de novo, por até 24 horas;
+  - cobranças `pending` vencidas, e as sem expiração (cartão) pendentes há mais de 15 min: consultadas no provedor por até
+    24 horas (muitos provedores não avisam a expiração de um Pix, e um aviso pode se perder); uma cobrança que o provedor
+    mantém aberta depois disso foi abandonada, e o que fazer com o pedido é do orders;
+  - estornos sem resposta: reenviados com o mesmo id a provedor idempotente, com espera crescente (5, 15, 60 min e depois
+    de hora em hora), por até 7 dias. O estorno já nasce com o horário do primeiro envio, então é enviado mesmo se o
+    processo cair antes de chamar o provedor;
+  - pagamentos com estorno ainda `pending` no provedor: consultados por até 7 dias (estorno de cartão leva dias). Um
+    estorno que o provedor aceitou e ainda mantém `pending` depois disso gera um erro no log, uma vez.
+
+  O que segue sem resposta depois de 1 hora gera um erro no log, uma vez. A varredura nunca muda status por conta
+  própria. Eventos gravados e não processados voltam para a fila por até 2 horas; depois disso são erro permanente e vão
+  para o log, uma vez cada.
+- **O contrato `PaymentGateway`** exige que cada integração mande o nosso id (da cobrança e do estorno) ao provedor e o
+  leia de volta na consulta, e declare se o provedor é idempotente.
+- Eventos de domínio: `PaymentConfirmed` (inclusive no balcão), `PaymentFailed`, `PaymentExpired`, `PaymentCancelled`,
+  `PaymentRefunded`. O listener do orders precisa ser idempotente.
+- **Outbox para os eventos de domínio** (decidido 2026-12-30, a implementar em ADR e branch próprios, antes do listener
+  do orders): hoje o evento é disparado depois do commit no mesmo processo, e se o processo cair entre o commit e o
+  listener o evento se perde. O outbox grava cada evento numa tabela de mensagens na mesma transação da mudança, e um
+  relay entrega aos listeners ("pelo menos uma vez"; listeners idempotentes), com alerta quando uma mensagem fica parada.
+  Mora no `shared`, porque todos os módulos publicam e consomem por ele (o frete também), e deixa o rastro do que foi
+  gerado e publicado. Não usar a tabela `jobs` como outbox: ela mistura assuntos, apaga o job ao executar e depende do
+  driver da fila.
+- Enquanto o provedor não é escolhido, um gateway fake (`FakePaymentGateway`, no próprio `payments`) é ligado fora de produção.
+  Sem provedor ligado (produção só com o balcão), pagamento, estorno e cancelamento no balcão funcionam; só o que fala
+  com um provedor recusa (`NoPaymentProvider`).
+- Antes de recusar um estorno de cobrança ainda `pending`, o payments consulta o provedor: o aviso de pago pode ter se
+  perdido.
 
 ---
 
@@ -208,7 +304,22 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
 
 ## 6. ADR 4 — Pedido: status dividido, snapshots de cliente e endereço
 
-- `orders.payment_status`: `pending`, `paid`, `failed`, `refunded`, `expired`.
+- `orders.payment_status`: `pending`, `paid`, `failed`, `refunded`, `partially_refunded`, `expired`. É o resumo do
+  dinheiro do pedido, que pode ter várias cobranças; o histórico de cada uma fica no `payments`. Como o listener do orders
+  traduz os eventos do `payments` (decidido 2026-12-30; a implementar no orders, inclusive o case `partially_refunded`
+  no enum `OrderPaymentStatus`):
+  - `PaymentConfirmed` → `paid`.
+  - `PaymentRefunded` → `refunded` se o pagamento foi devolvido por inteiro (`isFullyRefunded`), senão
+    `partially_refunded`. Sem o valor próprio, um pedido com dinheiro devolvido ficaria `paid` nos filtros e no relatório
+    de vendas, ou `refunded` por inteiro. Limite: vale para um pagamento por pedido; com pagamento dividido, "por inteiro"
+    passa a ser a soma das cobranças.
+  - `PaymentFailed` / `PaymentExpired` → `failed` / `expired` **só se nenhuma outra cobrança do pedido estiver paga ou
+    aberta**. Os eventos de cobranças diferentes chegam fora de ordem: o Pix A vencido é achado pela varredura depois que
+    o Pix B já foi pago, e o pedido pago não pode voltar a `expired`.
+  - `PaymentCancelled` → não muda nada. `cancelled` não entra no status de pagamento: o cancelamento é do pedido
+    (`cancelled_at`, `fulfillment_status = cancelled`), e uma cobrança cancelada também acontece quando o cliente troca de
+    forma de pagamento, com o pedido vivo. Uma cobrança cancelada ainda pode virar paga (ADR 1).
+  - Pedido já cancelado que recebe `PaymentConfirmed` (Pix pago depois de expirar) continua adiado (ADR 2).
 - `orders.fulfillment_status`: `pending`, `preparing`, `ready`, `shipped`, `delivered`, `cancelled`.
 - `orders.delivery_method`: `delivery`, `pickup`.
 - Timestamps de transição: `paid_at`, `shipped_at`, `delivered_at`, `cancelled_at`.
@@ -384,6 +495,7 @@ DER, diagramas de sequência). Ele responde parte das perguntas abertas, erra em
 UC03 põe a atendente montando o pedido no painel e gerando link de pagamento. O stakeholder quer automatizar.
 Leituras possíveis: carrinho por link que cai no checkout normal (`carts` com token e `created_by_user_id`),
 bot na API oficial do WhatsApp, ou só notificações automáticas. **Adiado em 2026-11-03**, fica para o futuro.
+O link de pagamento gerado pela atendente (RF007) entra junto com essa decisão (adiado em 2026-12-20).
 Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, um link ou o balcão; canal é atributo.
 
 ---
@@ -416,6 +528,11 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Autorização | decidido 04/11: RBAC; detalhado 09/11 no ADR 8 (módulo `permissions`, papéis SuperAdmin/Admin/Attendant/Logistics) |
 | Chave primária | **decidido 09/11**: UUID em todos os models (`HasUuids`, v7), FKs `foreignUuid`, morphs `uuidMorphs`; migration de `users` já alterada |
 | Provedor Pix | **pendente 09/11**: ainda não escolhido; só bloqueia o `integration-‹pix›` |
+| Status de pagamento do pedido | **decidido 30/12**: ganha `partially_refunded`, sem `cancelled`; `failed`/`expired` só sem outra cobrança paga ou aberta (ADR 4) |
+| Pagamentos (detalhes) | **decidido 20/12**: GET no provedor é a verdade em toda transição; `cancelled`; estorno em `payment_refunds`; provider como enum PHP (ADR 1) |
+| Fronteira com o provedor | **decidido 30/12**: banco primeiro, depois o provedor; nada muda de status sem resposta do provedor ("não encontrado" não é resposta); reenvio só a provedor idempotente; criar cobrança não move dinheiro; cobrança aberta reaproveitada (ADR 1) |
+| Outbox de eventos de domínio | **decidido 30/12**: tabela de mensagens + relay no `shared`, ADR e branch próprios, antes do listener do orders (ADR 1) |
+| Link de pagamento (RF007) | **adiado 20/12**: entra com a venda direta pelo WhatsApp |
 | Frete | **decidido 09/11**: sem cálculo de frete por enquanto; sem `integration-‹frete›` nem contrato `ShippingQuoter` |
 | Sufixo de DTO | **decidido 09/11**: `Data` (ADR 8) |
 | Login da loja | **decidido 2026-11-08**: padrão Laravel em `customers.email`/`password`; identidades são só contatos |
@@ -432,7 +549,7 @@ categories, products, category_product
 attributes, attribute_values, attribute_value_product
 stock_movements, stock_reservations, stock_levels
 orders, order_items, order_adjustments, order_status_histories (carts? wishlists? reviews? só se pedidos)
-payments, payment_events
+payments, payment_events, payment_refunds
 coupons
 media (spatie)
 ```
@@ -459,7 +576,7 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 | `inventory` | stock_movements, stock_reservations, stock_levels | Reservar, liberar, baixar, ajustar, entrada, inventário, expirar reservas | — (só FK para `products`; trabalha com `product_id`) |
 | `customers` | customers, customer_identities, customer_addresses | Model `Customer` autenticável (guard `customers`), contatos, endereços | — |
 | `orders` | orders, order_items, order_adjustments, order_status_histories, coupons | Serviço único de criação de pedido (web, pos, whatsapp), status, snapshots, cupom, desconto Pix, frete e rastreio (frete sem cálculo por enquanto, ver abaixo) | catalog, inventory, customers, payments |
-| `payments` | payments, payment_events | Cobrança 1:N, Pix com expiração, pagamento manual no balcão, webhook idempotente, estorno; contrato `PaymentGateway` | — (FK `order_id`; avisa por evento `PaymentConfirmed`) |
+| `payments` | payments, payment_events, payment_refunds | Cobrança 1:N, Pix com expiração, pagamento manual no balcão, webhook idempotente, estorno; contrato `PaymentGateway` | — (FK `order_id`; avisa por evento `PaymentConfirmed`) |
 | `permissions` | rbac_roles, rbac_permissions, rbac_model_has_roles, rbac_model_has_permissions, rbac_role_has_permissions | RBAC sobre spatie/laravel-permission (ver abaixo) | `User` em `app/` |
 
 ### Módulos de interface
@@ -545,6 +662,8 @@ permissions, app/                             ← usados por todos
   permissões ao SuperAdmin, atribuindo o papel ao usuário **`admin@vevey.com`**.
 - Guard `web`, só staff (`User`). Cliente (guard `customers`) não usa RBAC: autorização por policy de dono.
 - `RoleResource` fica no `panel-admin`.
+- **Estornar pagamento** (decidido 20/12): reaproveita o CRUD, sem estender o enum. `create_payment_refunds` = estornar,
+  só Admin; pagamentos e estornos só são escritos pelas Actions do `payments` (ADR 1).
 - Tabelas com prefixo `rbac_` e ids em UUID (roles, permissions e `model_id`), coerente com a decisão de UUID.
 
 ### Carrinho

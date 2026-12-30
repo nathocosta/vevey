@@ -47,9 +47,16 @@ test('only the inventory reads stock reservations; everyone else asks StockAvail
     expect(StockReservation::class)->toOnlyBeUsedIn('Vevey\Inventory');
 });
 
+/*
+ * Only files that touch reservations count: other tables have an expires_at of their own (a Pix charge's, in payments).
+ */
 test('whether a reservation is expired is compared against expires_at only in the reservation model', function (): void {
-    expect(filesMatching("/expires_at'?\\s*,\\s*'?[<>]|expires_at\\s*[<>]/", ['app-modules/inventory/src/Models/StockReservation.php']))
-        ->toBe([]);
+    $comparingExpiry = filesMatching("/expires_at'?\\s*,\\s*'?[<>]|expires_at\\s*[<>]/", ['app-modules/inventory/src/Models/StockReservation.php']);
+
+    expect(array_values(array_filter(
+        $comparingExpiry,
+        fn (string $path): bool => preg_match('/StockReservation|stock_reservations/', applicationSources()[$path]) === 1,
+    )))->toBe([]);
 });
 
 test('the reservations still holding stock are selected only by StockAvailability', function (): void {

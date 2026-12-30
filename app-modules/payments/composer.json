@@ -1,0 +1,24 @@
+{
+	"name": "vevey/payments",
+	"description": "",
+	"type": "library",
+	"version": "1.0",
+	"license": "proprietary",
+	"require": {},
+	"autoload": {
+		"psr-4": {
+			"Vevey\\Payments\\": "src/",
+			"Vevey\\Payments\\Tests\\": "tests/",
+			"Vevey\\Payments\\Database\\Factories\\": "database/factories/",
+			"Vevey\\Payments\\Database\\Seeders\\": "database/seeders/"
+		}
+	},
+	"minimum-stability": "stable",
+	"extra": {
+		"laravel": {
+			"providers": [
+				"Vevey\\Payments\\Providers\\PaymentsServiceProvider"
+			]
+		}
+	}
+}

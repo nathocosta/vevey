@@ -341,6 +341,34 @@ WhatsApp, troca de número, outra plataforma no futuro), não sobre credencial. 
 `customers.email` + `customers.password` (ambos nullable; cliente de WhatsApp existe sem login). Sem `UserProvider`
 custom. Se um dia houver "login por WhatsApp", a identidade vira credencial como decisão separada.
 
+**Implementação no módulo `customers` (decidido 2026-12-19):**
+
+- **Telefone:** normalizador próprio (`ContactNormalizer`), sem `libphonenumber`. Sem `+`, o número é tratado como
+  brasileiro (DDD + 8 ou 9 dígitos) e vira E.164 `+55...`; com `+55` passa pela mesma validação; com outro código de
+  país é aceito como foi digitado. Instagram é guardado sem `@` e em minúsculas.
+- **Email de login também é contato:** o cadastro com `customers.email` cria uma identidade `email` com o mesmo valor.
+  Trocar o email de login é tarefa do `panel-site`, que também decide quando um email de contato vira login.
+- **CPF e email únicos incluindo clientes excluídos:** os uniques parciais ignoram `deleted_at`, para a atendente
+  restaurar o cliente em vez de cadastrar outro. Excluir o cliente não aposenta as identidades dele.
+- **`customers.email_verified_at`** existe desde já, para o `MustVerifyEmail` do `panel-site`.
+- **Busca de cliente no painel:** nome por `ILIKE`, CPF exato e contatos (aposentados inclusive) pelo valor
+  normalizado. O "nunca `ILIKE`" da ADR 6 vale para a busca de produto; a lista de clientes é pequena e a busca por nome
+  é só apoio à busca por contato.
+- **Busca por contato:** um resultado por cliente, com o contato mais relevante (ativo antes de aposentado, principal
+  antes dos outros). Na lista do painel, o cliente achado por um número aposentado mostra "Número antigo: ..." abaixo do
+  contato principal.
+- **Cliente excluído é só leitura no domínio:** as actions e o `addContact` recusam com `CustomerIsDeleted` até o
+  cliente ser restaurado. Ninguém exclui cliente de vez, nem o super admin: os contatos são histórico e o
+  `restrictOnDelete` impede.
+- **Conta na loja** exige email e senha; o cadastro recusa senha sem email.
+- **Endereços:** CEP com 8 dígitos, validado no model e por CHECK no Postgres. A UF é o enum `BrazilianState`
+  (cast no model), sem CHECK no banco.
+- **RBAC:** Administrador gerencia e restaura clientes; Atendente cadastra e edita clientes, contatos e endereços, mas
+  não apaga nada; Logística só lê, pela página de visualização do cliente. Ninguém apaga identidade (é aposentada).
+- **Adiado para o `panel-site`:** policy de dono (o cliente só vê os próprios dados; a `ModelPolicy` atual é tipada
+  para `User`), password broker `passwords.customers` e passar o email para minúsculas antes do `Auth::attempt`.
+- **`orders.customer_id`:** a FK para `customers` é criada por uma migration do módulo `orders`.
+
 ---
 
 ## 10. Cruzamento com o documento de requisitos do TCC (2026-11-03)
@@ -372,7 +400,8 @@ DER, diagramas de sequência). Ele responde parte das perguntas abertas, erra em
 - **Cupom** (Tela 4) e **preço à vista no Pix** (Telas 2 e 3): confirmam `coupons` e `order_adjustments`. Desconto Pix é ajuste, não segundo preço.
 - **`preco_promocional`** → `products.promo_price_cents` nullable. O snapshot na linha guarda o cobrado.
 - **Código de rastreio e frete nomeado** ("Sedex Expresso", "Frete Vevey Grátis") → `orders.tracking_code`, `orders.shipping_method`.
-- **Busca de cliente por telefone** (RF013) → índice em `customers.phone`. Motiva a decisão aberta de cliente sem senha.
+- **Busca de cliente por telefone** (RF013) → ~~índice em `customers.phone`~~ superado pela ADR 7: busca em
+  `customer_identities` pelo valor normalizado. Motivou a decisão de cliente sem senha.
 - **Histórico de status com responsável** (RNF011) → `order_status_histories.user_id`. Já previsto.
 - **Carrinho persistente** (RF003) sem tabela no DER. Se for entre dispositivos, precisa de `carts`.
 - **Lista de desejos e avaliações** nos protótipos, em nenhum requisito. Decoração até alguém pedir (`wishlists`, `reviews`).

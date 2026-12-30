@@ -361,7 +361,8 @@ custom. Se um dia houver "login por WhatsApp", a identidade vira credencial como
   cliente ser restaurado. Ninguém exclui cliente de vez, nem o super admin: os contatos são histórico e o
   `restrictOnDelete` impede.
 - **Conta na loja** exige email e senha; o cadastro recusa senha sem email.
-- **Endereços:** CEP com 8 dígitos e UF entre as 27, validados no model e por CHECK no Postgres.
+- **Endereços:** CEP com 8 dígitos, validado no model e por CHECK no Postgres. A UF é o enum `BrazilianState`
+  (cast no model), sem CHECK no banco.
 - **RBAC:** Administrador gerencia e restaura clientes; Atendente cadastra e edita clientes, contatos e endereços, mas
   não apaga nada; Logística só lê, pela página de visualização do cliente. Ninguém apaga identidade (é aposentada).
 - **Adiado para o `panel-site`:** policy de dono (o cliente só vê os próprios dados; a `ModelPolicy` atual é tipada

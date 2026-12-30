@@ -15,13 +15,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Vevey\Customers\Database\Factories\CustomerAddressFactory;
+use Vevey\Customers\Enums\BrazilianState;
 use Vevey\Customers\Policies\CustomerAddressPolicy;
 use Vevey\Customers\Support\AddressNormalizer;
 
 /**
  * An address the customer saved for later orders. Orders copy it into their own snapshot (ADR 4), so editing or
- * deleting it never changes a past order. The zip code is kept as its 8 digits and the state as an upper case UF
- * (AddressNormalizer); anything else is refused with InvalidAddress.
+ * deleting it never changes a past order. The zip code is kept as its 8 digits and the state is cast to BrazilianState;
+ * the setter also takes the code as typed (" sp ") and refuses anything else with InvalidAddress (AddressNormalizer).
  *
  * @property string $id
  * @property string $customer_id
@@ -32,7 +33,7 @@ use Vevey\Customers\Support\AddressNormalizer;
  * @property string|null $complement
  * @property string $district
  * @property string $city
- * @property string $state
+ * @property BrazilianState $state
  * @property bool $is_default
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -66,11 +67,13 @@ final class CustomerAddress extends Model
     }
 
     /**
-     * @return Attribute<string, string>
+     * Only a setter, so reading still goes through the BrazilianState cast.
+     *
+     * @return Attribute<never, BrazilianState|string>
      */
     protected function state(): Attribute
     {
-        return Attribute::make(set: AddressNormalizer::state(...));
+        return Attribute::make(set: static fn (BrazilianState|string $value): string => AddressNormalizer::state($value)->value);
     }
 
     /**
@@ -79,6 +82,7 @@ final class CustomerAddress extends Model
     protected function casts(): array
     {
         return [
+            'state' => BrazilianState::class,
             'is_default' => 'boolean',
         ];
     }

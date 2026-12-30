@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vevey\Customers\DTOs;
 
+use Vevey\Customers\Enums\BrazilianState;
 use Vevey\Customers\Models\CustomerAddress;
 
 /**
@@ -21,7 +22,7 @@ final readonly class AddressData
         public ?string $complement,
         public string $district,
         public string $city,
-        public string $state,
+        public BrazilianState $state,
         public bool $isDefault,
     ) {}
 

@@ -24,9 +24,9 @@ use Vevey\Customers\Actions\DeleteAddress;
 use Vevey\Customers\Actions\SaveAddress;
 use Vevey\Customers\Actions\SetDefaultAddress;
 use Vevey\Customers\DTOs\SaveAddressData;
+use Vevey\Customers\Enums\BrazilianState;
 use Vevey\Customers\Models\Customer;
 use Vevey\Customers\Models\CustomerAddress;
-use Vevey\Customers\Support\AddressNormalizer;
 
 /**
  * The customer's saved addresses. Orders keep their own snapshot, so addresses are edited and deleted freely, always
@@ -85,7 +85,7 @@ final class AddressesRelationManager extends RelationManager
                     ->maxLength(255),
                 Select::make('state')
                     ->label(__('panel-admin::customers.fields.state'))
-                    ->options(array_combine(AddressNormalizer::STATES, AddressNormalizer::STATES))
+                    ->options(BrazilianState::class)
                     ->searchable()
                     ->required(),
                 Toggle::make('is_default')
@@ -109,7 +109,7 @@ final class AddressesRelationManager extends RelationManager
                 TextColumn::make('street')
                     ->label(__('panel-admin::customers.fields.street'))
                     ->state(fn (CustomerAddress $record): string => trim("{$record->street}, {$record->number} {$record->complement}"))
-                    ->description(fn (CustomerAddress $record): string => "{$record->district}, {$record->city}/{$record->state}"),
+                    ->description(fn (CustomerAddress $record): string => "{$record->district}, {$record->city}/{$record->state->value}"),
                 TextColumn::make('zip_code')
                     ->label(__('panel-admin::customers.fields.zip_code')),
                 IconColumn::make('is_default')
@@ -152,7 +152,7 @@ final class AddressesRelationManager extends RelationManager
             number: (string) $data['number'],
             district: (string) $data['district'],
             city: (string) $data['city'],
-            state: (string) $data['state'],
+            state: $data['state'] instanceof BrazilianState ? $data['state'] : (string) $data['state'],
             complement: filled($data['complement'] ?? null) ? (string) $data['complement'] : null,
             label: filled($data['label'] ?? null) ? (string) $data['label'] : null,
             makeDefault: (bool) ($data['is_default'] ?? false),

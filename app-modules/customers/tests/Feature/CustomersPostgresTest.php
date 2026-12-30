@@ -82,15 +82,12 @@ test('a customer has one default address', function (): void {
         ->toThrow(QueryException::class, 'customer_addresses_default_unique');
 })->skip(fn (): bool => DB::getDriverName() !== 'pgsql', 'Postgres only.');
 
-test('the address zip code holds only 8 digits and the state only a UF', function (string $column, string $value, string $constraint): void {
+test('the address zip code holds only 8 digits', function (): void {
     $address = CustomerAddress::factory()->create();
 
-    expect(fn () => DB::table('customer_addresses')->where('id', $address->id)->update([$column => $value]))
-        ->toThrow(QueryException::class, $constraint);
-})->with([
-    ['zip_code', '0901500', 'customer_addresses_zip_code_check'],
-    ['state', 'XX', 'customer_addresses_state_check'],
-])->skip(fn (): bool => DB::getDriverName() !== 'pgsql', 'Postgres only.');
+    expect(fn () => DB::table('customer_addresses')->where('id', $address->id)->update(['zip_code' => '0901500']))
+        ->toThrow(QueryException::class, 'customer_addresses_zip_code_check');
+})->skip(fn (): bool => DB::getDriverName() !== 'pgsql', 'Postgres only.');
 
 /*
  * A concurrent write is simulated through a second connection that commits the conflicting row between the action's

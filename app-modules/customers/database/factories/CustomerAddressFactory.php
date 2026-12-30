@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vevey\Customers\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Vevey\Customers\Enums\BrazilianState;
 use Vevey\Customers\Models\Customer;
 use Vevey\Customers\Models\CustomerAddress;
 
@@ -31,7 +32,7 @@ final class CustomerAddressFactory extends Factory
             'complement' => fake()->optional()->numerify('Apto ##'),
             'district' => fake()->randomElement(['Centro', 'Vila Assunção', 'Jardim Bela Vista', 'Campestre']),
             'city' => 'Santo André',
-            'state' => 'SP',
+            'state' => BrazilianState::SaoPaulo,
             'is_default' => false,
         ];
     }

@@ -7,6 +7,7 @@ use Vevey\Customers\Actions\DeleteAddress;
 use Vevey\Customers\Actions\SaveAddress;
 use Vevey\Customers\Actions\SetDefaultAddress;
 use Vevey\Customers\DTOs\SaveAddressData;
+use Vevey\Customers\Enums\BrazilianState;
 use Vevey\Customers\Exceptions\InvalidAddress;
 use Vevey\Customers\Models\Customer;
 use Vevey\Customers\Models\CustomerAddress;
@@ -34,7 +35,7 @@ test('the first address becomes the default, with the zip code as digits and the
 
     expect($address->isDefault)->toBeTrue()
         ->and($address->zipCode)->toBe('09015000')
-        ->and($address->state)->toBe('SP');
+        ->and($address->state)->toBe(BrazilianState::SaoPaulo);
 });
 
 test('a new default address takes over and editing the default keeps it default', function (): void {
@@ -101,4 +102,14 @@ test('an address with a zip code that is not 8 digits or a state that is no UF i
     'nine digits' => ['09015-0001', 'SP', 'zip_code'],
     'letters only' => ['abcde-fgh', 'SP', 'zip_code'],
     'no UF' => ['09015-000', 'XX', 'state'],
+]);
+
+test('the model casts the state to the enum and takes the code as typed', function (BrazilianState|string $state): void {
+    $address = CustomerAddress::factory()->create(['state' => $state]);
+
+    expect($address->fresh()?->state)->toBe(BrazilianState::RioDeJaneiro);
+})->with([
+    'enum' => [BrazilianState::RioDeJaneiro],
+    'code' => ['RJ'],
+    'typed' => [' rj '],
 ]);

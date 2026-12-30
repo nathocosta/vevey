@@ -13,6 +13,7 @@ use Vevey\Customers\DTOs\ContactItemData;
 use Vevey\Customers\DTOs\RegisterCustomerData;
 use Vevey\Customers\DTOs\ReplaceContactData;
 use Vevey\Customers\DTOs\SaveAddressData;
+use Vevey\Customers\Enums\BrazilianState;
 use Vevey\Customers\Enums\ContactSource;
 use Vevey\Customers\Enums\ContactType;
 
@@ -47,7 +48,7 @@ final class CustomersSeeder extends Seeder
             number: '100',
             district: 'Jardim',
             city: 'Santo André',
-            state: 'SP',
+            state: BrazilianState::SaoPaulo,
             label: 'Casa',
         ));
 

@@ -7,8 +7,8 @@ namespace Vevey\Inventory\Exceptions;
 use DomainException;
 
 /**
- * A payment arrived after the order's reservation expired. What to do then is deferred in the ADR (2026-11-09), so
- * the inventory changes nothing and leaves the decision to the caller.
+ * A payment arrived after the order's reservation expired. The inventory changes nothing: the caller keeps
+ * the order paid and tells the owner, who delivers or refunds (ADR 2, decided 2026-12-31).
  */
 final class ReservationExpired extends DomainException
 {

@@ -113,6 +113,9 @@ Regras transversais, todas decididas em 2026-11-02:
   nem a que vence antes da expiração pedida: esta é cancelada e substituída. A recusa de pedido já pago vale
   inclusive no balcão (`RecordManualPayment`), para um duplo clique não anunciar dois pagamentos. As duas ações rodam sob
   um lock por pedido no cache. Pagamento dividido num mesmo pedido continua adiado.
+- **Estorno total encerra o pedido** (decidido 2026-12-31, a implementar): um pedido estornado por inteiro não aceita novo
+  pagamento, online ou no balcão; quem quiser comprar de novo faz outro pedido. Hoje `OrderPaymentLock` só recusa o
+  pedido pago ou estornado em parte; passa a recusar todo pedido que já teve uma cobrança paga, mesmo devolvida.
 - `method`: `pix`, `credit_card`, `debit_card`, `cash`. Sem boleto: compensa em dias e a reserva de estoque dura minutos.
   Online, só Pix e crédito; débito e dinheiro só no balcão, onde todo método é pagamento manual (cartão é a maquininha).
   Pix sempre com expiração.
@@ -126,8 +129,8 @@ Regras transversais, todas decididas em 2026-11-02:
   cancelamento fica gravado (`cancel_requested_at`): uma cobrança ainda sem resposta é reenviada com o mesmo id, para
   achá-la no provedor, e cancelada; se o provedor seguir sem responder, a varredura cancela assim que ela abrir.
 - **Recusada, expirada ou cancelada que a consulta diz paga**: grava `paid` e anuncia `PaymentConfirmed`. O dinheiro entrou
-  (cartão recusado tentado de novo na mesma cobrança, Pix pago no último segundo). O que fazer com pedido e estoque nesse
-  caso continua adiado (ver ADR 2, "Pix pago depois da expiração").
+  (cartão recusado tentado de novo na mesma cobrança, Pix pago no último segundo). O que acontece com o estoque está
+  na ADR 2, "Pagamento confirmado depois da reserva".
 - **Estorno** em tabela própria `payment_refunds` (uma linha por estorno, parcial ou total): `amount_cents`, `status`
   (`pending`, `succeeded`, `failed`), `provider_refund_id`, `reason`, `user_id` (quem pediu), `refunded_at`, `attempts` e
   `next_attempt_at` (reenvio de um estorno sem resposta). O status do estorno vem do provedor, que prevalece sobre o
@@ -163,9 +166,9 @@ Regras transversais, todas decididas em 2026-11-02:
   leia de volta na consulta, e declare se o provedor é idempotente.
 - Eventos de domínio: `PaymentConfirmed` (inclusive no balcão), `PaymentFailed`, `PaymentExpired`, `PaymentCancelled`,
   `PaymentRefunded`. O listener do orders precisa ser idempotente.
-- **Outbox para os eventos de domínio** (decidido 2026-12-30, a implementar em ADR e branch próprios, antes do listener
-  do orders): hoje o evento é disparado depois do commit no mesmo processo, e se o processo cair entre o commit e o
-  listener o evento se perde. O outbox grava cada evento numa tabela de mensagens na mesma transação da mudança, e um
+- **Outbox para os eventos de domínio** (decidido 2026-12-30, detalhado na ADR 10, antes do listener
+  do orders): disparado depois do commit no mesmo processo, o evento se perderia se o processo caísse entre o commit e
+  o listener. O outbox grava cada evento numa tabela de mensagens na mesma transação da mudança, e um
   relay entrega aos listeners ("pelo menos uma vez"; listeners idempotentes), com alerta quando uma mensagem fica parada.
   Mora no `shared`, porque todos os módulos publicam e consomem por ele (o frete também), e deixa o rastro do que foi
   gerado e publicado. Não usar a tabela `jobs` como outbox: ela mistura assuntos, apaga o job ao executar e depende do
@@ -304,9 +307,13 @@ Discussão sobre `direction`:
 - **Devolução** (atualizado 20/12): o inventory não define o que é uma devolução; quem chama manda a referência. Até o orders
   decidir como registra devoluções, vale uma devolução por produto por pedido (a mesma unique do ledger). Devolução parcial
   em mais de uma vez está na issue #8.
-- **Pix pago depois da expiração** (reserva já `released`, pagamento confirmado depois): **adiado (09/11)**, decidir no futuro. Opções:
-  (a) baixar mesmo assim com movimento `sale` e alerta, aceitando saldo negativo como exceção ao "site e WhatsApp não ficam
-  negativos"; (b) só baixar se houver saldo disponível, senão o pedido vai para tratamento manual (estorno ou espera de reposição).
+- **Pagamento confirmado depois da reserva** (adiado em 09/11, decidido 2026-12-31; a implementar no orders). Um Pix vencido não
+  pode mais ser pago, mas um pago no prazo pode ser confirmado depois dele:
+  - **A reserva vence 10 minutos depois do Pix** (Pix de 30 minutos, reserva de 40). A folga cobre o atraso normal da
+    confirmação.
+  - **Se mesmo assim a reserva já venceu**, o pedido fica `paid`, **sem baixa automática**, e o Admin recebe um alerta para
+    decidir entre entregar e estornar. O listener trata o caso (`ReservationExpired`) e termina sem erro, senão o relay
+    repetiria a mensagem para sempre. Vale também para o cartão, cuja cobrança não vence.
 - **Expiração lazy**: `reserved` conta só `active AND expires_at > now()`. Job no scheduler marca `released`
   periodicamente para limpar, mas a correção não depende do job rodar. **Garantido em 20/12** calculando o reservado na
   leitura (ver "Disponível calculado na leitura" abaixo): uma reserva para de contar no instante em que vence, com ou sem job.
@@ -377,7 +384,7 @@ ou reinicia perde reservas, e aí vende sem lastro.
 ### 4.5 Simulação (2 dias) registrada no artefato
 
 - Compra de 20 brigadeiros → `purchase +20`, balance_after 20.
-- Pedido web A (3 un.) → reserva active (expira em 30 min). Pago → `sale -3`, balance_after 17, reserva fulfilled.
+- Pedido web A (3 un.) → reserva active (Pix vence em 30 min, reserva em 40). Pago → `sale -3`, balance_after 17, reserva fulfilled.
 - Pedido web B (5 un.) → reserva active. Cliente desiste / Pix expira → reserva released. Ledger intocado. Saldo 17.
 - Venda no balcão de 2 → pedido com `channel = pos` (ADR 5) e `sale -2`, balance_after 15.
 - Contagem física encontra 14 → `adjustment -1`, nota "quebra", balance_after 14.
@@ -407,22 +414,35 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
 ## 6. ADR 4 — Pedido: status dividido, snapshots de cliente e endereço
 
 - `orders.payment_status`: `pending`, `paid`, `failed`, `refunded`, `partially_refunded`, `expired`. É o resumo do
-  dinheiro do pedido, que pode ter várias cobranças; o histórico de cada uma fica no `payments`. Como o listener do orders
-  traduz os eventos do `payments` (decidido 2026-12-30; a implementar no orders, inclusive o case `partially_refunded`
-  no enum `OrderPaymentStatus`):
-  - `PaymentConfirmed` → `paid`.
-  - `PaymentRefunded` → `refunded` se o pagamento foi devolvido por inteiro (`isFullyRefunded`), senão
-    `partially_refunded`. Sem o valor próprio, um pedido com dinheiro devolvido ficaria `paid` nos filtros e no relatório
-    de vendas, ou `refunded` por inteiro. Limite: vale para um pagamento por pedido; com pagamento dividido, "por inteiro"
-    passa a ser a soma das cobranças.
-  - `PaymentFailed` / `PaymentExpired` → `failed` / `expired` **só se nenhuma outra cobrança do pedido estiver paga ou
-    aberta**. Os eventos de cobranças diferentes chegam fora de ordem: o Pix A vencido é achado pela varredura depois que
-    o Pix B já foi pago, e o pedido pago não pode voltar a `expired`.
-  - `PaymentCancelled` → não muda nada. `cancelled` não entra no status de pagamento: o cancelamento é do pedido
-    (`cancelled_at`, `fulfillment_status = cancelled`), e uma cobrança cancelada também acontece quando o cliente troca de
-    forma de pagamento, com o pedido vivo. Uma cobrança cancelada ainda pode virar paga (ADR 1).
-  - Pedido já cancelado que recebe `PaymentConfirmed` (Pix pago depois de expirar) continua adiado (ADR 2).
-- `orders.fulfillment_status`: `pending`, `preparing`, `ready`, `shipped`, `delivered`, `cancelled`.
+  dinheiro do pedido, que pode ter várias cobranças; o histórico de cada uma fica no `payments`.
+- **O status de pagamento é calculado, não traduzido do evento** (decidido 2026-12-31, substitui a tradução evento a evento de
+  30/12; a implementar no orders, issue #12, inclusive o case `partially_refunded` no enum `OrderPaymentStatus`). O evento só
+  avisa que algo mudou: pode repetir e chegar fora de ordem (ADR 10). Todos os listeners chamam a mesma action do orders,
+  que trava o pedido, pede ao `payments` a situação atual das cobranças (action de leitura, a criar) e aplica a primeira
+  linha que servir:
+
+  | Cobranças do pedido | `payment_status` |
+  |---|---|
+  | alguma `paid` | `paid` |
+  | alguma `partially_refunded` | `partially_refunded` |
+  | alguma `refunded` | `refunded` |
+  | alguma `pending` | `pending` |
+  | só `failed`, `expired` ou `cancelled` | `failed` ou `expired`, conforme a mais recente que não foi cancelada; só canceladas: `pending` |
+
+  - Por que não uma máquina de estado aqui: ela só vê o evento. Num pedido pago em dobro (issue #15), estornar uma das
+    cobranças o marcaria `refunded`, com o dinheiro da outra na loja. Cada cobrança já tem a sua máquina de estado
+    (`PaymentStatus::canMoveTo()`).
+  - `cancelled` não entra no status de pagamento: o cancelamento é do pedido (`cancelled_at`,
+    `fulfillment_status = cancelled`), e uma cobrança também é cancelada quando o cliente troca de forma de pagamento. Uma
+    cobrança cancelada ainda pode virar paga (ADR 1).
+  - A baixa do estoque acontece uma vez por pedido, na primeira vez que ele fica pago (`paid_at` vazio).
+  - Estorno total encerra o pedido: não aceita novo pagamento (ADR 1).
+  - Limite: com pagamento dividido (adiado, issue #13), "pago" e "estornado por inteiro" passam a ser a soma das cobranças.
+  - Pedido já cancelado que recebe um pagamento continua adiado (issue #13).
+- `orders.fulfillment_status`: `pending`, `preparing`, `ready`, `shipped`, `delivered`, `cancelled`. **É uma máquina de estado**
+  (decidido 2026-12-31, a implementar): `canMoveTo()` no enum e um único lugar que muda o status, como no `payments`. O caminho
+  é `pending → preparing → ready → shipped → delivered`, com retirada indo de `ready` para `delivered`. De quais estados
+  se pode cancelar fica para a issue #12.
 - `orders.delivery_method`: `delivery`, `pickup`.
 - Timestamps de transição: `paid_at`, `shipped_at`, `delivered_at`, `cancelled_at`.
 - `orders.number` gravado (ex. `VV-2026-000123`), não derivado do id.
@@ -647,7 +667,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Venda física | decidido 03/11: é pedido `pos`, nunca baixa na mão |
 | Saldo negativo no balcão | decidido 03/11: sim, com alerta; site e WhatsApp não |
 | Unique do ledger | **corrigido 09/11**: `(reference_type, reference_id, reason, product_id)` |
-| Pix pago após expirar a reserva | **adiado 09/11**: baixar com alerta (pode negativar) ou tratamento manual |
+| Pix pago após expirar a reserva | **decidido 31/12**: reserva vence 10 min depois do Pix; confirmado depois disso, fica pago sem baixa e o Admin decide (ADR 2) |
 | Reservado e disponível | **decidido 20/12**: calculados na leitura em `StockAvailability` (um método só, garantido por teste); job de expiração é só limpeza |
 | Saída de estoque | decidido 03/11: no pagamento confirmado |
 | Variantes | decidido 03/11: catálogo plano, cada cor é um produto |
@@ -660,10 +680,11 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Autorização | decidido 04/11: RBAC; detalhado 09/11 no ADR 8 (módulo `permissions`, papéis SuperAdmin/Admin/Attendant/Logistics) |
 | Chave primária | **decidido 09/11**: UUID em todos os models (`HasUuids`, v7), FKs `foreignUuid`, morphs `uuidMorphs`; migration de `users` já alterada |
 | Provedor Pix | **pendente 09/11**: ainda não escolhido; só bloqueia o `integration-‹pix›` |
-| Status de pagamento do pedido | **decidido 30/12**: ganha `partially_refunded`, sem `cancelled`; `failed`/`expired` só sem outra cobrança paga ou aberta (ADR 4) |
+| Status de pagamento do pedido | **decidido 30/12**: ganha `partially_refunded`, sem `cancelled`. **31/12**: calculado pelas cobranças a cada evento; estorno total encerra o pedido (ADRs 1 e 4) |
+| Status de separação e entrega | **decidido 31/12**: máquina de estado no enum, um único lugar que muda (ADR 4) |
 | Pagamentos (detalhes) | **decidido 20/12**: GET no provedor é a verdade em toda transição; `cancelled`; estorno em `payment_refunds`; provider como enum PHP (ADR 1) |
 | Fronteira com o provedor | **decidido 30/12**: banco primeiro, depois o provedor; nada muda de status sem resposta do provedor ("não encontrado" não é resposta); reenvio só a provedor idempotente; criar cobrança não move dinheiro; cobrança aberta reaproveitada (ADR 1) |
-| Outbox de eventos de domínio | **decidido 30/12**: tabela de mensagens + relay no `shared`, ADR e branch próprios, antes do listener do orders (ADR 1) |
+| Outbox de eventos de domínio | **decidido 30/12**: uma tabela `outbox_messages` + relay no `shared`, sem limpeza, antes do listener do orders (ADR 10) |
 | Link de pagamento (RF007) | **adiado 20/12**: entra com a venda direta pelo WhatsApp |
 | Frete | **decidido 09/11**: sem cálculo de frete por enquanto; sem `integration-‹frete›` nem contrato `ShippingQuoter` |
 | Sufixo de DTO | **decidido 09/11**: `Data` (ADR 8) |
@@ -688,6 +709,7 @@ attributes, attribute_values, attribute_value_product
 stock_operations, stock_movements, stock_reservations, stock_levels
 orders, order_items, order_adjustments, order_status_histories (carts? wishlists? reviews? só se pedidos)
 payments, payment_events, payment_refunds
+outbox_messages
 coupons
 media (spatie)
 ```
@@ -715,6 +737,7 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 | `customers` | customers, customer_identities, customer_addresses | Model `Customer` autenticável (guard `customers`), contatos, endereços | — |
 | `orders` | orders, order_items, order_adjustments, order_status_histories, coupons | Serviço único de criação de pedido (web, pos, whatsapp), status, snapshots, cupom, desconto Pix, frete e rastreio (frete sem cálculo por enquanto, ver abaixo) | catalog, inventory, customers, payments |
 | `payments` | payments, payment_events, payment_refunds | Cobrança 1:N, Pix com expiração, pagamento manual no balcão, webhook idempotente, estorno; contrato `PaymentGateway` | — (FK `order_id`; avisa por evento `PaymentConfirmed`) |
+| `shared` | outbox_messages | Outbox dos eventos de domínio (ADR 10) | — |
 | `permissions` | rbac_roles, rbac_permissions, rbac_model_has_roles, rbac_model_has_permissions, rbac_role_has_permissions | RBAC sobre spatie/laravel-permission (ver abaixo) | `User` em `app/` |
 
 ### Módulos de interface
@@ -747,7 +770,7 @@ panel-admin, panel-site                       ← usam qualquer módulo, inclusi
 orders                                        ← orquestra a venda (checkout e PDV)
 integration-‹pix›   → payments
 catalog, customers, inventory, payments       ← base, não importam outro módulo de domínio
-permissions, app/                             ← usados por todos
+permissions, shared, app/                     ← usados por todos
 ```
 
 **Regras:**
@@ -785,8 +808,9 @@ permissions, app/                             ← usados por todos
 ### Padrão de evento de domínio
 
 - Pasta `src/Events/`, nome é fato no passado sem sufixo (`PaymentConfirmed`, `OrderCancelled`).
-- `final readonly class`, `Dispatchable`, implementa `ShouldDispatchAfterCommit` (some se a transação der rollback).
-- Carrega IDs e valores (ou um `Data`), nunca model, para poder ir para fila.
+- `final readonly class` que implementa `OutboxEvent`: é gravado na transação da mudança com `PublishToOutbox` e entregue
+  pelo relay (ADR 10). `ShouldDispatchAfterCommit` fica só para o evento que se repete sozinho (`StockLevelDiverged`).
+- Carrega só IDs e valores simples, nunca model nem `Data`: `toOutbox()` grava JSON (ADR 10).
 - Listener em `src/Listeners/` do módulo que reage, nomeado pela ação (`MarkOrderAsPaid`), registrado por discovery.
 
 ### RBAC (módulo `permissions`)
@@ -866,3 +890,110 @@ provedor do Postgres (decisão 10 da seção 2), que precisa oferecer as extens�
 acento. A troca, quando vier, fica contida no scope `Product::search()` e na migration de `products`; o painel não
 muda porque já passa pelo scope.
 
+---
+
+## 16. ADR 10 — Outbox para os eventos de domínio (decidido 2026-12-30)
+
+**Estado.** Decidido e implementado no módulo `shared`. Issue #11. Vem antes do listener do `orders` (issue #12).
+
+**Contexto.** Os módulos avisam uns aos outros por eventos de domínio (ADR 8). Antes, o evento era disparado depois do
+commit, no mesmo processo. Se o processo caísse entre o commit e o listener, o evento se perdia e nada mostrava que ele deveria
+ter existido: o pagamento ficaria pago, com o pedido ainda aguardando pagamento e o estoque sem baixa.
+
+**Decisão.** O evento é gravado numa tabela na **mesma transação** da mudança que o gerou: ou ficam os dois, ou nenhum. Um
+relay lê as mensagens pendentes, entrega aos listeners e marca como entregues.
+
+### Opções avaliadas
+
+| Opção | Como é | Resultado |
+|---|---|---|
+| **A. Uma linha por evento** | Um `published_at`, preenchido quando todos os listeners terminam | **Escolhida** |
+| B. Uma marca por listener | Segunda tabela com a entrega de cada listener | Repete só quem falhou, mas exige outra tabela e um registro de listeners. Hoje há poucos listeners por evento |
+| C. Objeto PHP serializado | A tabela da A, sem JSON | Ilegível no banco, e mudar a classe quebra mensagens pendentes |
+
+Se a B fizer falta, a segunda tabela entra sem mudar o payload.
+
+### Tabela `outbox_messages`
+
+| Coluna | Tipo | Para que serve |
+|---|---|---|
+| `id` | uuid | Identifica a mensagem; chave contra envio repetido |
+| `name` | string | Nome estável do evento, com o módulo de origem: `payments.payment_confirmed` |
+| `version` | smallint | Versão do formato do payload |
+| `payload` | jsonb | IDs e valores: dinheiro em centavos, enum pelo valor, data em ISO 8601 |
+| `occurred_at` | timestampTz | Quando aconteceu |
+| `published_at` | timestampTz, nulo | Quando foi entregue; nulo é pendente |
+| `attempts` | integer | Entregas iniciadas, a que deu certo inclusive. Pendente com tentativa e sem `last_error`: o processo morreu no meio |
+| `next_attempt_at` | timestampTz | Quando pode ser tentada de novo |
+| `last_error` | text, nulo | Classe e código do último erro; a mensagem do erro, que pode ter dados pessoais, vai só para o log |
+
+Índice parcial em `next_attempt_at` onde `published_at is null`: a busca do relay só percorre as pendentes, por maior que a
+tabela fique. O nome gravado não é o da classe PHP, então renomear a classe não quebra mensagens antigas.
+
+### Regras
+
+1. **Publicar só dentro de uma transação.** Fora dela a gravação recusa com erro, porque a garantia não existiria.
+2. **Quando o relay roda:** um job enfileirado logo após o commit e, como garantia, um comando no scheduler a cada minuto, que
+   não depende da fila. Falha ao enfileirar vai para o log e não volta para quem fez a mudança.
+3. **Uma transação por mensagem**, com `FOR UPDATE SKIP LOCKED`, para dois relays não pegarem a mesma. Antes dela, uma
+   transação curta conta a tentativa e adia a mensagem: se a entrega derrubar o processo, as outras seguem. Cada listener
+   roda no próprio savepoint: a falha de um não impede nem desfaz os outros. Se algum falhar, a mensagem continua pendente e
+   **todos** rodam de novo.
+4. **Listener de evento do outbox não espera o commit:** nada de `ShouldHandleEventsAfterCommit`, `ShouldQueueAfterCommit`,
+   `$afterCommit` ou `DB::afterCommit()`. Ele rodaria com a mensagem já marcada como entregue, e uma falha se perderia.
+   O mesmo vale para `after_commit => true` em `config/queue.php`. `tests/Feature/OutboxListenersTest.php` recusa tudo
+   isso, menos o `DB::afterCommit()`. No evento, `ShouldDispatchAfterCommit` não tem
+   efeito, porque o relay chama os listeners direto.
+5. **Listener que muda o banco** roda direto no relay e é idempotente: a entrega é "pelo menos uma vez". Para não duplicar,
+   usa `insertOrIgnore` ou `createOrFirst`, nunca um `try/catch` em volta do insert: no Postgres o erro aborta a transação,
+   e o relay conta o listener como falho.
+6. **Listener com efeito externo** (e-mail, WhatsApp, sininho do painel) vai para a fila e usa o id da mensagem como chave
+   contra repetição. Nenhuma chamada externa acontece dentro da transação do relay. Para o outbox, a entrega termina na fila:
+   o listener define `$tries` e `$backoff`, e o que esgotar as tentativas fica em `failed_jobs`.
+7. **Sem garantia de ordem.** O listener decide pelo estado atual, não pela ordem de chegada (ADR 4).
+8. **O relay não desiste.** O intervalo entre tentativas cresce até 1 hora. Nome ou versão desconhecidos contam como falha.
+9. **Não usar a tabela `jobs` como outbox:** mistura assuntos, apaga o job ao executar e depende do driver da fila.
+
+### Retenção
+
+**Nada é apagado.** A tabela é o rastro do que foi gerado e entregue, e pode servir de auditoria. O índice parcial mantém o
+relay rápido, e o tamanho estimado é pequeno (cerca de 100 MB a cada 100 mil eventos, contando 1 KB por mensagem). O payload
+não leva dados pessoais, só IDs, valores, status e datas; isso vale para todo evento novo, já que a linha fica para sempre.
+
+### Alerta
+
+Quando a pendente mais antiga passa de **10 minutos**, gera um erro no log e uma notificação no sininho para Admin, no máximo
+uma vez por hora enquanto durar; se o aviso falhar, tenta de novo no minuto seguinte. Sai antes da entrega, que pode
+derrubar o processo. O `shared` só anuncia o atraso, com um evento comum do Laravel; quem notifica é o
+`panel-admin`. Esse aviso não passa pelo outbox, que é justamente o que está parado. Se o scheduler parar, o alerta também
+para: vigiar o scheduler fica para quando a hospedagem for escolhida.
+
+### Eventos que migram
+
+| Evento | Migra? | Motivo |
+|---|---|---|
+| `PaymentConfirmed`, `PaymentFailed`, `PaymentExpired`, `PaymentCancelled`, `PaymentRefunded` | sim | Perder um deixa o pedido com o status errado |
+| `StockBelowReorderPoint`, `StockWentNegative` | sim, junto | Disparam uma vez por cruzamento: perdido, o aviso não volta. Os listeners do painel passam para a fila |
+| `StockLevelDiverged` | não | A reconciliação dispara de novo no dia seguinte |
+
+Todo evento novo que atravessa módulos nasce no outbox. Ficar de fora exige um motivo como o de `StockLevelDiverged`.
+
+### Onde mora
+
+Módulo novo `shared` (`app-modules/shared`, namespace `Vevey\Shared`), na camada compartilhada do mapa da ADR 8: os módulos
+das outras camadas podem importar dele, e ele não importa nenhum módulo. Não fica em `app/` porque tem tabela, job, comando e agendamento próprios.
+Cada módulo registra os próprios eventos no `OutboxEventRegistry`, no seu ServiceProvider.
+
+### Consequências
+
+- Nenhum evento migrado se perde numa queda até chegar ao listener ou à fila, e o banco mostra o que saiu e o que está
+  parado. Da fila em diante, vale a durabilidade dela e as tentativas do listener (regra 6).
+- Mensagem sem listener é marcada como entregue. Um listener criado depois não recebe as antigas.
+- O pedido pode levar alguns segundos para aparecer como pago, ou cerca de 1 minuto se a fila estiver parada.
+- Os testes conferem a mensagem gravada (`Vevey\Shared\Tests\Support\Outbox`), não o disparo do evento.
+
+**Referências.** [Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html),
+[Polling publisher](https://microservices.io/patterns/data/polling-publisher.html) e
+[Idempotent consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html) (Chris Richardson);
+[Transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)
+(AWS); [`SKIP LOCKED`](https://www.postgresql.org/docs/current/sql-select.html) (PostgreSQL).

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Models\User;
 use Brick\Money\Money;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Vevey\Orders\Models\Order;
 use Vevey\Payments\Actions\CancelCharge;
@@ -26,6 +25,7 @@ use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Models\PaymentRefund;
 use Vevey\Payments\Tests\Support\Charges;
 use Vevey\Payments\Tests\Support\ForwardingGateway;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\artisan;
 use function Pest\Laravel\assertDatabaseCount;
@@ -37,7 +37,6 @@ function refund(string $paymentId, int $cents, ?string $reason = null, ?string $
 }
 
 test('a partial refund, then the rest, leaves the payment partially and then fully refunded', function (): void {
-    Event::fake([PaymentRefunded::class]);
     $order = Order::factory()->create()->id;
     $payment = Charges::paidPix($order, brl(10000));
     $owner = User::factory()->create()->id;
@@ -55,9 +54,9 @@ test('a partial refund, then the rest, leaves the payment partially and then ful
     refund($payment->id, 7000);
 
     expect($payment->refresh()->status)->toBe(PaymentStatus::Refunded);
-    Event::assertDispatched(PaymentRefunded::class, fn (PaymentRefunded $event): bool => $event->amount->isEqualTo(brl(3000))
+    Outbox::assertPublished(PaymentRefunded::class, fn (PaymentRefunded $event): bool => $event->amount->isEqualTo(brl(3000))
         && $event->totalRefunded->isEqualTo(brl(3000)) && ! $event->isFullyRefunded && $event->orderId === $order);
-    Event::assertDispatched(PaymentRefunded::class, fn (PaymentRefunded $event): bool => $event->amount->isEqualTo(brl(7000))
+    Outbox::assertPublished(PaymentRefunded::class, fn (PaymentRefunded $event): bool => $event->amount->isEqualTo(brl(7000))
         && $event->totalRefunded->isEqualTo(brl(10000)) && $event->isFullyRefunded);
 });
 
@@ -79,7 +78,6 @@ test('more than is left to refund, or a payment never paid, is refused and nothi
 ]);
 
 test('a refund still running at the provider counts against what can be refunded, but not as refunded', function (): void {
-    Event::fake([PaymentRefunded::class]);
     $payment = Charges::paidPix(Order::factory()->create()->id, brl(5000));
     Charges::gateway()->holdRefunds();
 
@@ -88,7 +86,7 @@ test('a refund still running at the provider counts against what can be refunded
     expect($refund->status)->toBe(PaymentRefundStatus::Pending)
         ->and($payment->refresh()->status)->toBe(PaymentStatus::Paid);
     expect(fn (): RefundData => refund($payment->id, 1))->toThrow(PaymentNotRefundable::class);
-    Event::assertNotDispatched(PaymentRefunded::class);
+    Outbox::assertNotPublished(PaymentRefunded::class);
 
     $row = PaymentRefund::query()->findOrFail($refund->refundId);
     Charges::gateway()->settleRefund((string) $payment->provider_id, (string) $row->provider_refund_id, PaymentRefundStatus::Succeeded);
@@ -96,7 +94,7 @@ test('a refund still running at the provider counts against what can be refunded
 
     expect($row->refresh()->status)->toBe(PaymentRefundStatus::Succeeded)
         ->and($payment->refresh()->status)->toBe(PaymentStatus::Refunded);
-    Event::assertDispatchedTimes(PaymentRefunded::class, 1);
+    Outbox::assertPublishedTimes(PaymentRefunded::class, 1);
 });
 
 test('a refund the provider fails frees the amount again', function (): void {
@@ -144,14 +142,13 @@ test('when the provider errors on a refund that it did make, asking it records t
 });
 
 test('a counter payment is refunded by hand and succeeds at once', function (): void {
-    Event::fake([PaymentRefunded::class]);
     $charge = Charges::atTheCounter(Order::factory()->create()->id, brl(3000));
 
     $refund = refund($charge->paymentId, 3000);
 
     expect($refund->status)->toBe(PaymentRefundStatus::Succeeded)
         ->and(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Refunded);
-    Event::assertDispatched(PaymentRefunded::class);
+    Outbox::assertPublished(PaymentRefunded::class);
     assertDatabaseCount('payment_refunds', 1);
 });
 
@@ -364,7 +361,6 @@ test('a refund is written already due for the sweep, before the provider is call
 });
 
 test('a refund written but never sent is sent by the sweep', function (): void {
-    Event::fake([PaymentRefunded::class]);
     $payment = Charges::paidPix(Order::factory()->create()->id, brl(5000));
     $refund = PaymentRefund::factory()->create([
         'payment_id' => $payment->id,

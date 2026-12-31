@@ -25,7 +25,8 @@
         "vevey/orders": "*",
         "vevey/panel-admin": "*",
         "vevey/payments": "*",
-        "vevey/permissions": "*"
+        "vevey/permissions": "*",
+        "vevey/shared": "*"
     },
     "require-dev": {
         "driftingly/rector-laravel": "^2.7",

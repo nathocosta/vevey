@@ -14,8 +14,8 @@ use Vevey\Inventory\Support\StockLedger;
 
 /**
  * The payment was confirmed: the order's reservations become sales in the ledger, referencing the order (ADR 2,
- * stock leaves on the confirmed payment). Confirming twice sells once. A reservation that expired is not sold: what to
- * do with a Pix paid late is deferred in the ADR, so the caller decides.
+ * stock leaves on the confirmed payment). Confirming twice sells once. A reservation that expired is not sold: the order
+ * stays paid and the owner decides (ADR 2, decided 2026-12-31), which is up to the caller.
  */
 final readonly class FulfillReservation
 {

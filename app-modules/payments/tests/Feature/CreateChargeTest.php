@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Vevey\Orders\Models\Order;
 use Vevey\Payments\Actions\CreateCharge;
@@ -26,6 +25,7 @@ use Vevey\Payments\Gateways\FakePaymentGateway;
 use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Tests\Support\Charges;
 use Vevey\Payments\Tests\Support\ForwardingGateway;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\artisan;
 use function Pest\Laravel\assertDatabaseCount;
@@ -97,7 +97,6 @@ test('a provider that cannot be reached leaves the charge pending with no provid
  * answer to the creation.
  */
 test('a charge the provider says is already paid is confirmed only by asking the provider', function (ProviderChargeStatus $fetched, PaymentStatus $recorded): void {
-    Event::fake([PaymentConfirmed::class]);
     $fake = Charges::gateway();
     app()->instance(PaymentGateway::class, new class($fake, $fetched) extends ForwardingGateway
     {
@@ -126,7 +125,7 @@ test('a charge the provider says is already paid is confirmed only by asking the
     $charge = resolve(CreateCharge::class)->handle(new CreateChargeData(Order::factory()->create()->id, brl(8000), PaymentMethod::CreditCard));
 
     expect($charge->status)->toBe($recorded);
-    Event::assertDispatchedTimes(PaymentConfirmed::class, $recorded->isPaid() ? 1 : 0);
+    Outbox::assertPublishedTimes(PaymentConfirmed::class, $recorded->isPaid() ? 1 : 0);
 })->with([
     'the query confirms it' => [ProviderChargeStatus::Paid, PaymentStatus::Paid],
     'the query says pending' => [ProviderChargeStatus::Pending, PaymentStatus::Pending],
@@ -138,7 +137,6 @@ test('a charge the provider says is already paid is confirmed only by asking the
  * the sweep asks again.
  */
 test('a card approved on creation is kept pending when the query right after fails, and the sweep confirms it', function (): void {
-    Event::fake([PaymentConfirmed::class]);
     $gateway = new class(Charges::gateway()) extends ForwardingGateway
     {
         public bool $down = true;
@@ -163,14 +161,14 @@ test('a card approved on creation is kept pending when the query right after fai
     $charge = resolve(CreateCharge::class)->handle(new CreateChargeData(Order::factory()->create()->id, brl(8000), PaymentMethod::CreditCard));
 
     expect($charge->status)->toBe(PaymentStatus::Pending);
-    Event::assertNotDispatched(PaymentConfirmed::class);
+    Outbox::assertNotPublished(PaymentConfirmed::class);
 
     $gateway->down = false;
     travel(16)->minutes();
     artisan('payments:reconcile');
 
     expect(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Paid);
-    Event::assertDispatched(PaymentConfirmed::class);
+    Outbox::assertPublished(PaymentConfirmed::class);
 });
 
 /*
@@ -229,7 +227,6 @@ test('a charge whose answer was lost is resumed by the sweep with the same id, a
 });
 
 test('a charge the provider refuses is recorded failed and announced, even with no provider id', function (): void {
-    Event::fake([PaymentFailed::class]);
     app()->instance(PaymentGateway::class, new class(Charges::gateway()) extends ForwardingGateway
     {
         public function createCharge(ChargeRequestData $data): ProviderChargeData
@@ -242,7 +239,7 @@ test('a charge the provider refuses is recorded failed and announced, even with 
 
     expect($charge->status)->toBe(PaymentStatus::Failed)
         ->and(Payment::query()->findOrFail($charge->paymentId)->provider_id)->toBeNull();
-    Event::assertDispatched(PaymentFailed::class);
+    Outbox::assertPublished(PaymentFailed::class);
 });
 
 test('without idempotency at the provider a charge with no answer is not sent again, and is raised once for a person', function (): void {
@@ -324,7 +321,6 @@ test('a charge resumed by the sweep raises no alarm of no answer, even an hour l
  * card is only confirmed by the customer with the provider's answer), so past its deadline it is closed here.
  */
 test('a Pix with no answer is not sent again once it has expired, and is closed expired', function (): void {
-    Event::fake([PaymentExpired::class]);
     $gateway = new class(Charges::gateway()) extends ForwardingGateway
     {
         public int $calls = 0;
@@ -353,11 +349,10 @@ test('a Pix with no answer is not sent again once it has expired, and is closed 
 
     expect($gateway->calls)->toBe(1)
         ->and(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Expired);
-    Event::assertDispatched(PaymentExpired::class);
+    Outbox::assertPublished(PaymentExpired::class);
 });
 
 test('a card charge with no answer for a day is closed failed', function (): void {
-    Event::fake([PaymentFailed::class]);
     app()->instance(PaymentGateway::class, new class(Charges::gateway()) extends ForwardingGateway
     {
         public function createCharge(ChargeRequestData $data): ProviderChargeData
@@ -375,7 +370,7 @@ test('a card charge with no answer for a day is closed failed', function (): voi
     artisan('payments:reconcile');
 
     expect(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Failed);
-    Event::assertDispatched(PaymentFailed::class);
+    Outbox::assertPublished(PaymentFailed::class);
 });
 
 test('without idempotency at the provider a charge with no answer is not reused: asking again opens another', function (): void {

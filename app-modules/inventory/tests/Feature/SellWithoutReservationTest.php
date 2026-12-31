@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Vevey\Catalog\Models\Product;
 use Vevey\Inventory\Actions\FulfillReservation;
@@ -23,6 +22,7 @@ use Vevey\Inventory\Models\StockReservation;
 use Vevey\Inventory\Support\StockLedger;
 use Vevey\Inventory\Tests\Support\Stock;
 use Vevey\Orders\Models\Order;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\assertDatabaseCount;
 use function Pest\Laravel\assertDatabaseHas;
@@ -58,23 +58,21 @@ test('a counter sale can take the balance below zero and announces it', function
     $brigadeiro = Product::factory()->create()->id;
     $order = Order::factory()->create()->id;
     Stock::receive($brigadeiro, 1);
-    Event::fake([StockWentNegative::class]);
 
     Stock::sellAtTheCounter($order, $brigadeiro, 3);
 
     expect(Stock::level($brigadeiro)->on_hand)->toBe(-2);
-    Event::assertDispatched(StockWentNegative::class, fn (StockWentNegative $event): bool => $event->productId === $brigadeiro
+    Outbox::assertPublished(StockWentNegative::class, fn (StockWentNegative $event): bool => $event->productId === $brigadeiro
         && $event->onHand === -2);
 });
 
 test('a balance that is already negative is not announced again', function (): void {
     $brigadeiro = Product::factory()->create()->id;
     Stock::sellAtTheCounter(Order::factory()->create()->id, $brigadeiro, 1);
-    Event::fake([StockWentNegative::class]);
 
     Stock::sellAtTheCounter(Order::factory()->create()->id, $brigadeiro, 1);
 
-    Event::assertNotDispatched(StockWentNegative::class);
+    Outbox::assertPublishedTimes(StockWentNegative::class, 1);
 });
 
 test('recording the same counter sale twice sells once', function (): void {

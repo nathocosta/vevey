@@ -23,8 +23,9 @@ final class StockAlert
     /**
      * @param  'warning'|'danger'  $status
      * @param  array<string, int|string>  $replace  placeholders of the body, besides the product
+     * @param  string|null  $onceKey  the same key never gives the same alert to the same person twice
      */
-    public static function send(string $productId, string $key, string $status, array $replace = []): void
+    public static function send(string $productId, string $key, string $status, array $replace = [], ?string $onceKey = null): void
     {
         $recipients = User::query()->role(array_map(fn (Roles $role): string => $role->value, self::RECIPIENT_ROLES))->get();
 
@@ -35,7 +36,7 @@ final class StockAlert
         $product = Product::withTrashed()->find($productId);
         $name = $product === null ? $productId : "{$product->sku} — {$product->name}";
 
-        Notification::make()
+        $notification = Notification::make()
             ->title(__("panel-admin::inventory.alerts.{$key}.title", ['product' => $name]))
             ->body(__("panel-admin::inventory.alerts.{$key}.body", $replace))
             ->status($status)
@@ -44,7 +45,8 @@ final class StockAlert
                     ->label(__('panel-admin::inventory.alerts.see_movements'))
                     ->url(StockMovementResource::getUrl(parameters: ['filters' => ['product' => ['value' => $productId]]], panel: 'admin'))
                     ->markAsRead(),
-            ])
-            ->sendToDatabase($recipients);
+            ]);
+
+        BellNotifier::send($notification, $recipients, "stock.{$key}", $onceKey);
     }
 }

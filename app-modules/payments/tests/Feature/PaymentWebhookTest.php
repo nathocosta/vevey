@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -21,6 +20,7 @@ use Vevey\Payments\Jobs\ProcessPaymentEventJob;
 use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Models\PaymentEvent;
 use Vevey\Payments\Tests\Support\Charges;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\assertDatabaseCount;
 use function Pest\Laravel\call;
@@ -50,7 +50,6 @@ test('a webhook is stored and processed on the queue, and the provider gets 200 
 });
 
 test('the payment turns paid only after the provider confirms it when asked', function (): void {
-    Event::fake([PaymentConfirmed::class]);
     $order = Order::factory()->create()->id;
     $charge = Charges::pix($order, brl(3000));
     Charges::gateway()->markAsPaid(Charges::providerId($charge));
@@ -61,7 +60,7 @@ test('the payment turns paid only after the provider confirms it when asked', fu
     expect($payment->status)->toBe(PaymentStatus::Paid)
         ->and($payment->paid_at)->not->toBeNull();
     expect(PaymentEvent::query()->sole()->processed_at)->not->toBeNull();
-    Event::assertDispatched(PaymentConfirmed::class, fn (PaymentConfirmed $event): bool => $event->paymentId === $charge->paymentId
+    Outbox::assertPublished(PaymentConfirmed::class, fn (PaymentConfirmed $event): bool => $event->paymentId === $charge->paymentId
         && $event->orderId === $order
         && $event->amount->isEqualTo(brl(3000)));
 });
@@ -70,18 +69,16 @@ test('the payment turns paid only after the provider confirms it when asked', fu
  * Golden rule: the webhook only warns. Whatever its payload claims, the status comes from the query.
  */
 test('a webhook that claims the charge was paid changes nothing while the provider says pending', function (): void {
-    Event::fake([PaymentConfirmed::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(3000));
 
     Charges::deliverWebhook($charge, ['status' => 'paid', 'paid' => true]);
 
     expect(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Pending);
     expect(PaymentEvent::query()->sole()->processed_at)->not->toBeNull();
-    Event::assertNotDispatched(PaymentConfirmed::class);
+    Outbox::assertNotPublished(PaymentConfirmed::class);
 });
 
 test('the same notice delivered twice is stored and processed once', function (): void {
-    Event::fake([PaymentConfirmed::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(3000));
     Charges::gateway()->markAsPaid(Charges::providerId($charge));
     $webhook = Charges::gateway()->webhook(Charges::providerId($charge));
@@ -90,7 +87,7 @@ test('the same notice delivered twice is stored and processed once', function ()
     postWebhook($webhook)->assertOk();
 
     assertDatabaseCount('payment_events', 1);
-    Event::assertDispatchedTimes(PaymentConfirmed::class, 1);
+    Outbox::assertPublishedTimes(PaymentConfirmed::class, 1);
 });
 
 test('a notice with a wrong signature is refused and nothing is stored', function (): void {
@@ -131,7 +128,6 @@ test('the webhook route is outside the web group, so it needs no session or CSRF
  * committed. The notice must wait for it instead of being dropped.
  */
 test('a notice that arrives before its charge is committed is processed once the charge exists', function (): void {
-    Event::fake([PaymentConfirmed::class]);
     $gateway = Charges::gateway();
     $paymentId = (string) Str::uuid7();
     $providerCharge = $gateway->createCharge(new ChargeRequestData($paymentId, brl(3000), PaymentMethod::Pix, CarbonImmutable::now()->addMinutes(30), null));
@@ -147,7 +143,7 @@ test('a notice that arrives before its charge is committed is processed once the
 
     expect(Payment::query()->findOrFail($paymentId)->status)->toBe(PaymentStatus::Paid)
         ->and($event->refresh()->processed_at)->not->toBeNull();
-    Event::assertDispatched(PaymentConfirmed::class);
+    Outbox::assertPublished(PaymentConfirmed::class);
 });
 
 test('a notice about a charge that never appears is given up after an hour and kept for investigation', function (): void {

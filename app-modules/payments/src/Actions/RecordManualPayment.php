@@ -15,6 +15,7 @@ use Vevey\Payments\Events\PaymentConfirmed;
 use Vevey\Payments\Exceptions\OrderAlreadyPaid;
 use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Support\OrderPaymentLock;
+use Vevey\Shared\Actions\PublishToOutbox;
 
 /**
  * A payment received at the counter (ADR 5): there is no provider to ask, so it is born paid, confirmed by whoever
@@ -23,6 +24,8 @@ use Vevey\Payments\Support\OrderPaymentLock;
  */
 final readonly class RecordManualPayment
 {
+    public function __construct(private PublishToOutbox $outbox) {}
+
     /**
      * @throws InvalidArgumentException when the amount is not positive
      * @throws OrderAlreadyPaid when the order already has a paid payment (a double click at the counter)
@@ -44,7 +47,7 @@ final readonly class RecordManualPayment
                 'paid_at' => $paidAt,
             ]);
 
-            event(new PaymentConfirmed($payment->id, $payment->order_id, $payment->amount_cents, $payment->method, $paidAt));
+            $this->outbox->handle(new PaymentConfirmed($payment->id, $payment->order_id, $payment->amount_cents, $payment->method, $paidAt));
 
             return ChargeData::fromModel($payment);
         }));

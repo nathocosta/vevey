@@ -13,11 +13,12 @@ use Vevey\Payments\Events\PaymentExpired;
 use Vevey\Payments\Events\PaymentFailed;
 use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Tests\Support\Charges;
+use Vevey\Shared\Contracts\OutboxEvent;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\travel;
 
 test('a pending charge follows what the provider says, announcing each outcome', function (string $outcome, PaymentStatus $status, string $event): void {
-    Event::fake([PaymentConfirmed::class, PaymentFailed::class, PaymentExpired::class, PaymentCancelled::class]);
     $order = Order::factory()->create()->id;
     $charge = Charges::pix($order, brl(2500));
     $providerId = Charges::providerId($charge);
@@ -34,7 +35,8 @@ test('a pending charge follows what the provider says, announcing each outcome',
 
     expect($synced->status)->toBe($status)
         ->and(Payment::query()->findOrFail($charge->paymentId)->status)->toBe($status);
-    Event::assertDispatched($event, fn (PaymentConfirmed|PaymentFailed|PaymentExpired|PaymentCancelled $dispatched): bool => $dispatched->paymentId === $charge->paymentId && $dispatched->orderId === $order);
+    throw_unless(is_subclass_of($event, OutboxEvent::class), LogicException::class, "{$event} does not go through the outbox.");
+    Outbox::assertPublished($event, fn (PaymentConfirmed|PaymentFailed|PaymentExpired|PaymentCancelled $dispatched): bool => $dispatched->paymentId === $charge->paymentId && $dispatched->orderId === $order);
 })->with([
     'paid' => ['paid', PaymentStatus::Paid, PaymentConfirmed::class],
     'declined' => ['failed', PaymentStatus::Failed, PaymentFailed::class],
@@ -43,37 +45,34 @@ test('a pending charge follows what the provider says, announcing each outcome',
 ]);
 
 test('asking again when nothing changed announces nothing', function (): void {
-    Event::fake([PaymentConfirmed::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2500));
     Charges::gateway()->markAsPaid(Charges::providerId($charge));
 
     resolve(SyncPaymentWithProvider::class)->handle($charge->paymentId);
     resolve(SyncPaymentWithProvider::class)->handle($charge->paymentId);
 
-    Event::assertDispatchedTimes(PaymentConfirmed::class, 1);
+    Outbox::assertPublishedTimes(PaymentConfirmed::class, 1);
 });
 
 /*
  * Decided 2026-12-20: the provider is the truth even after the charge closed here. The money came in.
  */
 test('a declined, expired or cancelled charge that the provider says was paid is recorded paid and announced', function (PaymentStatus $closed): void {
-    Event::fake([PaymentConfirmed::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2500));
     Payment::query()->whereKey($charge->paymentId)->update(['status' => $closed]);
     Charges::gateway()->markAsPaid(Charges::providerId($charge));
 
     expect(resolve(SyncPaymentWithProvider::class)->handle($charge->paymentId)->status)->toBe(PaymentStatus::Paid);
-    Event::assertDispatched(PaymentConfirmed::class);
+    Outbox::assertPublished(PaymentConfirmed::class);
 })->with([PaymentStatus::Failed, PaymentStatus::Expired, PaymentStatus::Cancelled]);
 
 test('an answer the status cannot follow is ignored, so an old answer never undoes a newer one', function (): void {
-    Event::fake([PaymentExpired::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2500));
     Payment::query()->whereKey($charge->paymentId)->update(['status' => PaymentStatus::Paid, 'paid_at' => now()]);
     Charges::gateway()->markAsExpired(Charges::providerId($charge));
 
     expect(resolve(SyncPaymentWithProvider::class)->handle($charge->paymentId)->status)->toBe(PaymentStatus::Paid);
-    Event::assertNotDispatched(PaymentExpired::class);
+    Outbox::assertNotPublished(PaymentExpired::class);
 });
 
 test('the fake provider reports a pending charge past its expiry as expired', function (): void {

@@ -1,0 +1,24 @@
+{
+	"name": "vevey/shared",
+	"description": "",
+	"type": "library",
+	"version": "1.0",
+	"license": "proprietary",
+	"require": {},
+	"autoload": {
+		"psr-4": {
+			"Vevey\\Shared\\": "src/",
+			"Vevey\\Shared\\Tests\\": "tests/",
+			"Vevey\\Shared\\Database\\Factories\\": "database/factories/",
+			"Vevey\\Shared\\Database\\Seeders\\": "database/seeders/"
+		}
+	},
+	"minimum-stability": "stable",
+	"extra": {
+		"laravel": {
+			"providers": [
+				"Vevey\\Shared\\Providers\\SharedServiceProvider"
+			]
+		}
+	}
+}

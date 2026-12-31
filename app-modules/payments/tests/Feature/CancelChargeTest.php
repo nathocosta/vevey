@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Event;
 use Vevey\Orders\Models\Order;
 use Vevey\Payments\Actions\CancelCharge;
 use Vevey\Payments\Contracts\PaymentGateway;
@@ -15,28 +14,27 @@ use Vevey\Payments\Gateways\FakePaymentGateway;
 use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Tests\Support\Charges;
 use Vevey\Payments\Tests\Support\ForwardingGateway;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\artisan;
 use function Pest\Laravel\travel;
 
 test('cancelling an open charge stops it at the provider and records it cancelled', function (): void {
-    Event::fake([PaymentCancelled::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2000));
 
     expect(resolve(CancelCharge::class)->handle($charge->paymentId)->status)->toBe(PaymentStatus::Cancelled);
 
-    Event::assertDispatched(PaymentCancelled::class, fn (PaymentCancelled $event): bool => $event->paymentId === $charge->paymentId);
+    Outbox::assertPublished(PaymentCancelled::class, fn (PaymentCancelled $event): bool => $event->paymentId === $charge->paymentId);
 });
 
 test('a charge the customer paid just before the cancellation is recorded paid', function (): void {
-    Event::fake([PaymentCancelled::class, PaymentConfirmed::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2000));
     Charges::gateway()->markAsPaid(Charges::providerId($charge));
 
     expect(resolve(CancelCharge::class)->handle($charge->paymentId)->status)->toBe(PaymentStatus::Paid);
 
-    Event::assertDispatched(PaymentConfirmed::class);
-    Event::assertNotDispatched(PaymentCancelled::class);
+    Outbox::assertPublished(PaymentConfirmed::class);
+    Outbox::assertNotPublished(PaymentCancelled::class);
 });
 
 test('a provider that cannot cancel leaves the charge pending, to close when it expires', function (bool $throws): void {

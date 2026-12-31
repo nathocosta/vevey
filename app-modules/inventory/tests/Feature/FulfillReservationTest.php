@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Event;
 use Vevey\Catalog\Models\Product;
 use Vevey\Inventory\Actions\FulfillReservation;
 use Vevey\Inventory\Actions\SetReorderPoint;
@@ -16,6 +15,7 @@ use Vevey\Inventory\Jobs\ReleaseExpiredReservations;
 use Vevey\Inventory\Models\StockReservation;
 use Vevey\Inventory\Tests\Support\Stock;
 use Vevey\Orders\Models\Order;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\assertDatabaseCount;
 use function Pest\Laravel\assertDatabaseHas;
@@ -61,8 +61,8 @@ test('a payment confirmed twice sells once', function (): void {
 });
 
 /*
- * A Pix paid after its reservation expired is deferred in the ADR (2026-11-09): the inventory refuses it and
- * leaves the decision to whoever handles the payment.
+ * A payment confirmed after the reservation expired takes no stock (ADR 2, decided 2026-12-31): the inventory refuses
+ * it, and whoever handles the payment tells the owner.
  */
 test('an expired reservation is not turned into a sale', function (bool $releasedByTheJob): void {
     $brigadeiro = Product::factory()->create()->id;
@@ -99,13 +99,12 @@ test('a sale that takes the balance below the reorder point announces it once', 
     $second = Order::factory()->create()->id;
     Stock::reserve($first, $brigadeiro, 3);
     Stock::reserve($second, $brigadeiro, 1);
-    Event::fake([StockBelowReorderPoint::class]);
 
     resolve(FulfillReservation::class)->handle($first);
     resolve(FulfillReservation::class)->handle($second);
 
-    Event::assertDispatchedTimes(StockBelowReorderPoint::class, 1);
-    Event::assertDispatched(StockBelowReorderPoint::class, fn (StockBelowReorderPoint $event): bool => $event->productId === $brigadeiro
+    Outbox::assertPublishedTimes(StockBelowReorderPoint::class, 1);
+    Outbox::assertPublished(StockBelowReorderPoint::class, fn (StockBelowReorderPoint $event): bool => $event->productId === $brigadeiro
         && $event->onHand === 9
         && $event->reorderPoint === 10);
 });
@@ -115,9 +114,8 @@ test('a product without a reorder point never announces one', function (): void 
     $order = Order::factory()->create()->id;
     Stock::receive($brigadeiro, 5);
     Stock::reserve($order, $brigadeiro, 5);
-    Event::fake([StockBelowReorderPoint::class]);
 
     resolve(FulfillReservation::class)->handle($order);
 
-    Event::assertNotDispatched(StockBelowReorderPoint::class);
+    Outbox::assertNotPublished(StockBelowReorderPoint::class);
 });

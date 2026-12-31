@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\PendingCommand;
@@ -27,6 +26,7 @@ use Vevey\Payments\Models\PaymentEvent;
 use Vevey\Payments\Models\PaymentRefund;
 use Vevey\Payments\Tests\Support\Charges;
 use Vevey\Payments\Tests\Support\ForwardingGateway;
+use Vevey\Shared\Tests\Support\Outbox;
 
 use function Pest\Laravel\artisan;
 use function Pest\Laravel\travel;
@@ -45,18 +45,16 @@ function paymentsCommand(string $command, array $arguments = []): PendingCommand
 }
 
 test('an overdue charge whose expiry was never announced is expired after asking the provider', function (): void {
-    Event::fake([PaymentExpired::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2000));
     travel(33)->minutes();
 
     paymentsCommand('payments:reconcile')->assertSuccessful();
 
     expect(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Expired);
-    Event::assertDispatched(PaymentExpired::class);
+    Outbox::assertPublished(PaymentExpired::class);
 });
 
 test('an overdue charge the provider says was paid is recorded paid, recovering a lost webhook', function (): void {
-    Event::fake([PaymentConfirmed::class, PaymentExpired::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2000));
     Charges::gateway()->markAsPaid(Charges::providerId($charge));
     travel(33)->minutes();
@@ -64,8 +62,8 @@ test('an overdue charge the provider says was paid is recorded paid, recovering 
     paymentsCommand('payments:reconcile')->assertSuccessful();
 
     expect(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Paid);
-    Event::assertDispatched(PaymentConfirmed::class);
-    Event::assertNotDispatched(PaymentExpired::class);
+    Outbox::assertPublished(PaymentConfirmed::class);
+    Outbox::assertNotPublished(PaymentExpired::class);
 });
 
 test('the sweep leaves alone charges within their expiry and its grace', function (): void {
@@ -153,14 +151,13 @@ test('both sweeps run every five minutes, on one server, never overlapping', fun
 })->with(['payments:reconcile', 'payments:retry-stuck-events']);
 
 test('in development a fake charge can be paid through the same path as a real webhook', function (): void {
-    Event::fake([PaymentConfirmed::class]);
     $charge = Charges::pix(Order::factory()->create()->id, brl(2000));
 
     paymentsCommand('payments:fake-pay', ['payment' => $charge->paymentId])->assertSuccessful();
 
     expect(Payment::query()->findOrFail($charge->paymentId)->status)->toBe(PaymentStatus::Paid);
     expect(PaymentEvent::query()->sole()->processed_at)->not->toBeNull();
-    Event::assertDispatched(PaymentConfirmed::class);
+    Outbox::assertPublished(PaymentConfirmed::class);
 });
 
 test('a card charge with no expiry whose notice never came is asked about after a while', function (bool $paidAtTheProvider, int $minutes, PaymentStatus $status): void {
@@ -190,7 +187,6 @@ test('webhooks stuck for too long are no longer queued again, so a permanent err
 });
 
 test('a refund still running at the provider is asked about by the sweep, as its notice may never come', function (): void {
-    Event::fake([PaymentRefunded::class]);
     $payment = Charges::paidPix(Order::factory()->create()->id, brl(5000));
     Charges::gateway()->holdRefunds();
     $refund = resolve(RefundPayment::class)->handle(new RefundPaymentData($payment->id, brl(5000)));
@@ -202,7 +198,7 @@ test('a refund still running at the provider is asked about by the sweep, as its
 
     expect($stored->refresh()->status)->toBe(PaymentRefundStatus::Succeeded)
         ->and($payment->refresh()->status)->toBe(PaymentStatus::Refunded);
-    Event::assertDispatched(PaymentRefunded::class);
+    Outbox::assertPublished(PaymentRefunded::class);
 });
 
 test('a charge the provider keeps open raises the alarm once, and is no longer asked about after a day', function (): void {

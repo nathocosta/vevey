@@ -14,6 +14,7 @@ $layers = [
     'Vevey\PanelAdmin' => 'interface',
     'Vevey\Payments' => 'base',
     'Vevey\Permissions' => 'shared',
+    'Vevey\Shared' => 'shared',
 ];
 
 $mayImport = [

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Vevey\Inventory\Events\StockBelowReorderPoint;
 use Vevey\Inventory\Support\StockLedger;
+use Vevey\Shared\Actions\PublishToOutbox;
 
 /**
  * Sets the minimum stock that triggers the reorder alert, or clears it with null. The only value of a balance that
@@ -16,7 +17,10 @@ use Vevey\Inventory\Support\StockLedger;
  */
 final readonly class SetReorderPoint
 {
-    public function __construct(private StockLedger $ledger) {}
+    public function __construct(
+        private StockLedger $ledger,
+        private PublishToOutbox $outbox,
+    ) {}
 
     /**
      * @throws InvalidArgumentException when the reorder point is negative
@@ -32,7 +36,7 @@ final readonly class SetReorderPoint
             $level->save();
 
             if (! $wasBelow && $level->isBelowReorderPoint()) {
-                event(new StockBelowReorderPoint($productId, $level->on_hand, $reorderPoint));
+                $this->outbox->handle(new StockBelowReorderPoint($productId, $level->on_hand, $reorderPoint));
             }
         });
     }

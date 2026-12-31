@@ -18,6 +18,7 @@ use Vevey\Inventory\Models\StockLevel;
 use Vevey\Inventory\Models\StockMovement;
 use Vevey\Inventory\Models\StockOperation;
 use Vevey\Inventory\Models\StockReservation;
+use Vevey\Shared\Actions\PublishToOutbox;
 
 /**
  * The single path that changes stock (ADR 2): locks the balances, writes the ledger line with its balance after and
@@ -30,6 +31,8 @@ final class StockLedger
      * Morph alias of `orders` (see the orders module), written as a string because the inventory does not import it.
      */
     public const string ORDER_REFERENCE = 'orders';
+
+    public function __construct(private readonly PublishToOutbox $outbox) {}
 
     /**
      * Quantities per product, sorted by product id. Two lines of the same product become one, because the ledger keeps
@@ -253,11 +256,11 @@ final class StockLedger
     private function announceCrossings(StockLevel $level, int $before): void
     {
         if ($level->reorder_point !== null && $before >= $level->reorder_point && $level->on_hand < $level->reorder_point) {
-            event(new StockBelowReorderPoint($level->product_id, $level->on_hand, $level->reorder_point));
+            $this->outbox->handle(new StockBelowReorderPoint($level->product_id, $level->on_hand, $level->reorder_point));
         }
 
         if ($before >= 0 && $level->on_hand < 0) {
-            event(new StockWentNegative($level->product_id, $level->on_hand));
+            $this->outbox->handle(new StockWentNegative($level->product_id, $level->on_hand));
         }
     }
 }

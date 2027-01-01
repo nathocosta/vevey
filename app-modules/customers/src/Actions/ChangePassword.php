@@ -11,13 +11,16 @@ use Vevey\Customers\DTOs\ChangePasswordData;
 use Vevey\Customers\Exceptions\CustomerIsDeleted;
 use Vevey\Customers\Exceptions\WrongPassword;
 use Vevey\Customers\Models\Customer;
+use Vevey\Customers\Support\PasswordTokens;
 
 /**
  * A customer changes their own store password, proving they know the current one. The "remember me" of every device stops
- * working, so the caller signs the current one in again.
+ * working, so the caller signs the current one in again, and so does a link to set the password sent before.
  */
-final class ChangePassword
+final readonly class ChangePassword
 {
+    public function __construct(private PasswordTokens $tokens) {}
+
     /**
      * @throws WrongPassword|CustomerIsDeleted
      */
@@ -31,6 +34,8 @@ final class ChangePassword
             $customer->password = $data->newPassword;
             $customer->setRememberToken(Str::random(60));
             $customer->save();
+
+            $this->tokens->delete($customer);
         });
     }
 }

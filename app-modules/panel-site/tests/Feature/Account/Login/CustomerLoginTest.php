@@ -89,7 +89,7 @@ test('an e-mail the shop already knows opens no account', function (): void {
     Customer::factory()->create(['email' => 'maria@example.com', 'password' => null]);
 
     post(route('site.registration.store'), ['name' => 'Outra', 'email' => 'MARIA@example.com', 'password' => 'segredo-da-maria'])
-        ->assertSessionHasErrors(['email' => 'Este e-mail já tem cadastro na loja. Entre com ele ou use outro.']);
+        ->assertSessionHasErrors(['email' => 'Este e-mail já tem cadastro na loja. Entre com ele ou receba um link para criar a senha.']);
 
     assertGuest('customers');
     assertDatabaseCount('customers', 1);

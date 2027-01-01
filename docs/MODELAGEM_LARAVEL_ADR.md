@@ -619,10 +619,11 @@ custom. Se um dia houver "login por WhatsApp", a identidade vira credencial como
   brasileiro (DDD + 8 ou 9 dígitos) e vira E.164 `+55...`; com `+55` passa pela mesma validação; com outro código de
   país é aceito como foi digitado. Instagram é guardado sem `@` e em minúsculas.
 - **Email de login também é contato:** o cadastro com `customers.email` cria uma identidade `email` com o mesmo valor.
-  **Trocar o email de login foi adiado** (2027-01-01): a loja só mostra o email.
+  **Trocar o email de login foi adiado** (2027-01-01): a loja só mostra o email. Quando um email de contato vira login está
+  decidido abaixo.
 - **CPF e email únicos incluindo clientes excluídos:** os uniques parciais ignoram `deleted_at`, para a atendente
   restaurar o cliente em vez de cadastrar outro. Excluir o cliente não aposenta as identidades dele.
-- **`customers.email_verified_at`** existe desde já. **Exigir a confirmação
+- **`customers.email_verified_at`** existe desde já. Só o link de senha o preenche. **Exigir a confirmação
   (`MustVerifyEmail`) de quem cria a conta no site foi adiado** (2027-01-01).
 - **Busca de cliente no painel:** nome por `ILIKE`, CPF exato e contatos (aposentados inclusive) pelo valor
   normalizado. O "nunca `ILIKE`" da ADR 6 vale para a busca de produto; a lista de clientes é pequena e a busca por nome
@@ -642,7 +643,12 @@ custom. Se um dia houver "login por WhatsApp", a identidade vira credencial como
   saem de `CustomerOrders`, que só enxerga os do cliente da sessão, e os dados da conta são sempre os do próprio cliente. O
   pedido de outra pessoa responde 404, igual a um que não existe. O email vai para minúsculas antes do login.
 - **Trocar a senha encerra a conta nos outros aparelhos** (2027-01-01): `EndSessionsOfOldPassword`. O login da equipe no
-  mesmo navegador continua.
+  mesmo navegador continua. Também cancela um link de senha já enviado.
+- **Criar e recuperar a senha por e-mail** (2027-01-01): o balcão nunca define senha. Quem é cadastrado com email e sem senha
+  recebe um link para criar a sua (evento `CustomerRegistered`, pelo outbox). O mesmo link, pedido em "Receber link por
+  e-mail", serve para quem esqueceu a senha e para quem já estava cadastrado. Vale 24 horas e uma vez, e abrir a conta por ele
+  confirma o email (`email_verified_at`). A resposta ao pedido é a mesma para qualquer email.
+- **Email de contato vira login** quando o dono abre o link, se o cliente ainda não tem email de login.
 - **`orders.customer_id`:** a FK para `customers` é criada por uma migration do módulo `orders`.
 
 ---
@@ -727,6 +733,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Pix vencido sem pagamento | **decidido 01/01/2027**: cancela o pedido 10 min depois do vencimento (ADR 4) |
 | Compra no site | **decidido 01/01/2027**: só com conta; a sacola fica aberta a qualquer pessoa (ADR 4) |
 | Cliente cancela o próprio pedido | **feito 01/01/2027**: enquanto não pagou; pedido pago é estorno do Admin (ADR 4). Cancelamento pela equipe na issue #12 |
+| Recuperar senha e ativar conta | **feito 01/01/2027**: link por e-mail, mandado também a quem o balcão cadastra (ADR 7) |
 | Status de separação e entrega | **decidido 31/12**: máquina de estado no enum, um único lugar que muda (ADR 4) |
 | Pagamentos (detalhes) | **decidido 20/12**: GET no provedor é a verdade em toda transição; `cancelled`; estorno em `payment_refunds`; provider como enum PHP (ADR 1) |
 | Fronteira com o provedor | **decidido 30/12**: banco primeiro, depois o provedor; nada muda de status sem resposta do provedor ("não encontrado" não é resposta); reenvio só a provedor idempotente; criar cobrança não move dinheiro; cobrança aberta reaproveitada (ADR 1) |
@@ -751,7 +758,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 ## 12. Esboço do schema alvo (nomes)
 
 ```
-users (+ tabelas do módulo RBAC), customers, customer_identities, customer_addresses
+users (+ tabelas do módulo RBAC), customers, customer_identities, customer_addresses, customer_password_tokens
 categories, products, category_product
 attributes, attribute_values, attribute_value_product
 stock_operations, stock_movements, stock_reservations, stock_levels
@@ -782,7 +789,7 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 |---|---|---|---|
 | `catalog` | categories, products, category_product, attributes, attribute_values, attribute_value_product, media | Produto/SKU, preço e preço promocional, atributos para filtro, busca fullText | — |
 | `inventory` | stock_operations, stock_movements, stock_reservations, stock_levels | Reservar, liberar, baixar, ajustar, entrada, inventário, expirar reservas; responder o disponível (`StockAvailability`, único lugar) | — (FKs para `products`, `orders` em `stock_reservations.order_id` e `users`; trabalha com IDs; nenhuma relação Eloquent com outro módulo, nem `morphTo`: o `reference` da tela de movimentações é registrado pelo `panel-admin`) |
-| `customers` | customers, customer_identities, customer_addresses | Model `Customer` autenticável (guard `customers`), contatos, endereços | — |
+| `customers` | customers, customer_identities, customer_addresses, customer_password_tokens | Model `Customer` autenticável (guard `customers`), contatos, endereços | — |
 | `orders` | orders, order_items, order_adjustments, order_status_histories, coupons | Serviço único de criação de pedido (web, pos, whatsapp), status, snapshots, cupom, desconto Pix, frete e rastreio (frete sem cálculo por enquanto, ver abaixo) | catalog, inventory, customers, payments |
 | `payments` | payments, payment_events, payment_refunds | Cobrança 1:N, Pix com expiração, pagamento manual no balcão, webhook idempotente, estorno; contrato `PaymentGateway` | — (FK `order_id`; avisa por evento `PaymentConfirmed`) |
 | `shared` | outbox_messages | Outbox dos eventos de domínio (ADR 10) | — |

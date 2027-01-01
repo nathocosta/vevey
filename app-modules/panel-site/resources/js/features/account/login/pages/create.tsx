@@ -4,6 +4,7 @@ import { StoreButton } from '@site/components/store-button';
 import { PageTitle, StoreShell } from '@site/layouts/store-shell';
 import { Head, Link, useForm } from '@inertiajs/react';
 import login from '@/wayfinder/routes/site/login';
+import passwordLink from '@/wayfinder/routes/site/password-link';
 import registration from '@/wayfinder/routes/site/registration';
 
 export default function Login({ isBuying }: { isBuying: boolean }) {
@@ -59,6 +60,12 @@ export default function Login({ isBuying }: { isBuying: boolean }) {
                     Ainda não tem conta?{' '}
                     <Link href={registration.create()} className="font-semibold underline underline-offset-4">
                         Criar conta
+                    </Link>
+                </p>
+                <p className="mt-6">
+                    Esqueceu a senha ou foi cadastrado na loja?{' '}
+                    <Link href={passwordLink.create()} className="font-semibold underline underline-offset-4">
+                        Receber link por e-mail
                     </Link>
                 </p>
             </form>

@@ -1,12 +1,14 @@
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormDialog } from '@/components/form-dialog';
 import { PageHeader } from '@/components/page-header';
+import { useTour } from '@/components/tour';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { Option } from '@/lib/page';
 import { DuplicateProductForm } from '@admin/features/catalog/products/components/duplicate-product-form';
 import { ProductForm } from '@admin/features/catalog/products/components/product-form';
 import { ProductImages } from '@admin/features/catalog/products/components/product-images';
+import { editProductTour } from '@admin/features/catalog/products/tour';
 import { Archive, ArchiveRestore, CopyPlus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import products from '@/wayfinder/routes/admin/products';
@@ -21,6 +23,7 @@ type Props = {
 };
 
 export default function ProductEdit({ product, images, maxImages, can, categories, attributeValues }: Props) {
+    useTour(editProductTour);
     const [isDuplicating, setIsDuplicating] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
 
@@ -32,20 +35,24 @@ export default function ProductEdit({ product, images, maxImages, can, categorie
                 actions={
                     <>
                         {can.duplicate && !product.isDeleted && (
-                            <Button variant="outline" onClick={() => setIsDuplicating(true)}>
+                            <Button data-tour="duplicate" variant="outline" onClick={() => setIsDuplicating(true)}>
                                 <CopyPlus />
                                 Duplicar
                             </Button>
                         )}
                         {product.isDeleted
                             ? can.restore && (
-                                  <Button variant="outline" onClick={() => setIsConfirming(true)}>
+                                  <Button data-tour="restore" variant="outline" onClick={() => setIsConfirming(true)}>
                                       <ArchiveRestore />
                                       Restaurar
                                   </Button>
                               )
                             : can.delete && (
-                                  <Button variant="destructive" onClick={() => setIsConfirming(true)}>
+                                  <Button
+                                      data-tour="delete"
+                                      variant="destructive"
+                                      onClick={() => setIsConfirming(true)}
+                                  >
                                       <Trash2 />
                                       Excluir
                                   </Button>

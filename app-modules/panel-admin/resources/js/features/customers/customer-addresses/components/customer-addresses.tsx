@@ -25,7 +25,7 @@ export function CustomerAddresses({ customer, states }: { customer: Customer; st
     const deletion = useDialogSubject<Address>();
 
     return (
-        <Card>
+        <Card data-tour="customer-addresses">
             <CardHeader>
                 <CardTitle>Endereços</CardTitle>
                 {customer.canAddAddress && (

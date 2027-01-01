@@ -4,10 +4,12 @@ import { PageHeader } from '@/components/page-header';
 import { SearchPicker } from '@/components/search-picker';
 import { FilterSelect } from '@/components/table-filters';
 import { OptionBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { useTableQuery } from '@/hooks/use-table-query';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import type { Option, Page } from '@/lib/page';
+import { stockMovementsTour } from '@admin/features/inventory/stock-movements/tour';
 import { Link } from '@inertiajs/react';
 import orders from '@/wayfinder/routes/admin/orders';
 import stockLevels from '@/wayfinder/routes/admin/stock-levels';
@@ -75,6 +77,7 @@ const columns = column.columns([
 ]);
 
 export default function StockMovementsIndex({ page, product, reasons, directions }: Props) {
+    useTour(stockMovementsTour);
     const table = useTableQuery('-created_at', ['page', 'product']);
 
     return (

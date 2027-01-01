@@ -3,11 +3,13 @@ import { DataTable, columnsFor } from '@/components/data-table';
 import { FormDialog } from '@/components/form-dialog';
 import { PageHeader } from '@/components/page-header';
 import { ToneBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { useDialogSubject } from '@/hooks/use-dialog-subject';
 import { useTableQuery } from '@/hooks/use-table-query';
 import type { Page } from '@/lib/page';
 import { AttributeForm } from '@admin/features/catalog/attributes/components/attribute-form';
+import { attributesTour } from '@admin/features/catalog/attributes/tour';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import routes from '@/wayfinder/routes/admin/attributes';
 
@@ -18,6 +20,7 @@ const VALUES_SHOWN = 8;
 const column = columnsFor<Row>();
 
 export default function AttributesIndex({ page, can }: Props) {
+    useTour(attributesTour);
     const table = useTableQuery('name');
     const form = useDialogSubject<Row | undefined>();
     const deletion = useDialogSubject<Row>();

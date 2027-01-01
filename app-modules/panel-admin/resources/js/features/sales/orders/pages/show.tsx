@@ -5,6 +5,7 @@ import { DescriptionItem, DescriptionList } from '@/components/description-list'
 import { FormDialog } from '@/components/form-dialog';
 import { PageHeader } from '@/components/page-header';
 import { OptionBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,6 +14,7 @@ import type { Option } from '@/lib/page';
 import { AdvanceOrderForm } from '@admin/features/sales/orders/components/advance-order-form';
 import { OrderHistory, OrderItems, OrderPayments } from '@admin/features/sales/orders/components/order-sections';
 import { RefundOrderForm } from '@admin/features/sales/orders/components/refund-order-form';
+import { orderTour } from '@admin/features/sales/orders/tour';
 import { Link } from '@inertiajs/react';
 import { ArrowRight, PackageMinus, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -22,6 +24,7 @@ import orders from '@/wayfinder/routes/admin/orders';
 type Order = Vevey.PanelAdmin.Features.Sales.Orders.Data.OrderDetailData;
 
 export default function OrderShow({ order }: { order: Order }) {
+    useTour(orderTour);
     const advance = useDialogSubject<{ step: Option; takesTrackingCode: boolean }>();
     const [isRefunding, setIsRefunding] = useState(false);
     const [isTakingStock, setIsTakingStock] = useState(false);
@@ -42,19 +45,20 @@ export default function OrderShow({ order }: { order: Order }) {
                 actions={
                     <>
                         {order.canRefund && (
-                            <Button variant="destructive" onClick={() => setIsRefunding(true)}>
+                            <Button data-tour="refund" variant="destructive" onClick={() => setIsRefunding(true)}>
                                 <Undo2 />
                                 Estornar
                             </Button>
                         )}
                         {order.canTakeStock && (
-                            <Button variant="outline" onClick={() => setIsTakingStock(true)}>
+                            <Button data-tour="take-stock" variant="outline" onClick={() => setIsTakingStock(true)}>
                                 <PackageMinus />
                                 Entregar mesmo assim
                             </Button>
                         )}
                         {nextStep && (
                             <Button
+                                data-tour="next-step"
                                 onClick={() =>
                                     advance.open({ step: nextStep, takesTrackingCode: order.nextStepTakesTrackingCode })
                                 }
@@ -68,7 +72,7 @@ export default function OrderShow({ order }: { order: Order }) {
             />
 
             {order.notices.map((notice) => (
-                <Alert key={notice} variant="destructive">
+                <Alert key={notice} data-tour="order-notice" variant="destructive">
                     <TriangleAlert />
                     <AlertDescription>{notice}</AlertDescription>
                 </Alert>
@@ -76,7 +80,7 @@ export default function OrderShow({ order }: { order: Order }) {
 
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
                 <div className="flex min-w-0 flex-col gap-6">
-                    <Card>
+                    <Card data-tour="order-summary">
                         <CardHeader>
                             <CardTitle>Resumo</CardTitle>
                         </CardHeader>

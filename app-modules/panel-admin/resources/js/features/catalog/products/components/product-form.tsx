@@ -39,7 +39,7 @@ export function ProductForm({ product, categories, attributeValues, route }: Pro
                 form.submit(route, { preserveScroll: product ? true : 'errors', onSuccess: () => form.setDefaults() });
             }}
         >
-            <Card>
+            <Card data-tour="product-data">
                 <CardHeader>
                     <CardTitle>Dados do produto</CardTitle>
                 </CardHeader>
@@ -85,7 +85,7 @@ export function ProductForm({ product, categories, attributeValues, route }: Pro
                     </FieldGroup>
                 </CardContent>
             </Card>
-            <Card>
+            <Card data-tour="product-prices">
                 <CardHeader>
                     <CardTitle>Preços</CardTitle>
                 </CardHeader>
@@ -108,7 +108,7 @@ export function ProductForm({ product, categories, attributeValues, route }: Pro
                     </FieldGroup>
                 </CardContent>
             </Card>
-            <Card>
+            <Card data-tour="product-groups">
                 <CardHeader>
                     <CardTitle>Categorias e atributos</CardTitle>
                 </CardHeader>
@@ -134,7 +134,7 @@ export function ProductForm({ product, categories, attributeValues, route }: Pro
                 </CardContent>
             </Card>
             <div className="flex justify-end">
-                <SubmitButton size="lg" processing={form.processing}>
+                <SubmitButton data-tour="save" size="lg" processing={form.processing}>
                     {product ? 'Salvar' : 'Criar produto'}
                 </SubmitButton>
             </div>

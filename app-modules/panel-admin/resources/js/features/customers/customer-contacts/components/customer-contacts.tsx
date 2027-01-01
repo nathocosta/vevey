@@ -34,7 +34,7 @@ export function CustomerContacts({
     const primary = useDialogSubject<Contact>();
 
     return (
-        <Card>
+        <Card data-tour="customer-contacts">
             <CardHeader>
                 <CardTitle>Contatos</CardTitle>
                 {customer.canAddContact && (

@@ -10,4 +10,7 @@
 - Money and dates are formatted only by `@/lib/format`. Colors of a state come from its `tone`, through `ToneBadge`.
 - Lists use `DataTable` and `useTableQuery`. Dialogs over a row use `useDialogSubject`.
 - A write that cannot happen twice (sale, stock receipt, refund) sends an id made in the browser with `@/lib/uuid`.
+- A new screen of the staff panel has a tour: its steps in the feature's `tour.ts`, `useTour` in the page and `data-tour` on
+  what they explain. A step whose target is missing is left out without an error, so rename both together. Titles and
+  descriptions are fixed texts, never data: driver.js writes them with `innerHTML`.
 - Check before finishing: `npm run typecheck`, `npm run format:check`, `npm run build`.

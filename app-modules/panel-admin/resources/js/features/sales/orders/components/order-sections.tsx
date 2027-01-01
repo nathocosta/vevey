@@ -13,7 +13,7 @@ export function OrderItems({ order }: { order: Order }) {
     ] as const;
 
     return (
-        <Card>
+        <Card data-tour="order-items">
             <CardHeader>
                 <CardTitle>Itens</CardTitle>
             </CardHeader>
@@ -63,7 +63,7 @@ export function OrderItems({ order }: { order: Order }) {
 
 export function OrderPayments({ order }: { order: Order }) {
     return (
-        <Card>
+        <Card data-tour="order-payments">
             <CardHeader>
                 <CardTitle>Pagamentos</CardTitle>
             </CardHeader>
@@ -103,7 +103,7 @@ export function OrderPayments({ order }: { order: Order }) {
 
 export function OrderHistory({ order }: { order: Order }) {
     return (
-        <Card>
+        <Card data-tour="order-history">
             <CardHeader>
                 <CardTitle>Histórico</CardTitle>
             </CardHeader>

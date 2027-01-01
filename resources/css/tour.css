@@ -1,0 +1,81 @@
+/* The tour (lib/tour.ts) in the tokens of the panel, which already change with the theme. Loaded after driver.css. */
+[data-tour] {
+    /* What is taller than the screen stops under the sticky top bar. */
+    scroll-margin-top: 5rem;
+}
+
+[data-tour-bar] [data-tour] {
+    /* Already in the bar: there is nothing to scroll. */
+    scroll-margin-top: 0;
+}
+
+.driver-popover.tour-popover {
+    --driver-popover-font-family: var(--font-sans);
+    max-width: min(22rem, calc(100vw - 2rem));
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.4);
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+}
+
+.tour-popover .driver-popover-title {
+    padding-right: 1.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.tour-popover .driver-popover-description,
+.tour-popover .driver-popover-progress-text {
+    color: var(--muted-foreground);
+}
+
+.tour-popover .driver-popover-close-btn {
+    color: var(--muted-foreground);
+}
+
+.tour-popover .driver-popover-close-btn:is(:hover, :focus-visible) {
+    color: var(--popover-foreground);
+}
+
+.tour-popover .driver-popover-footer-btn {
+    padding: 0.375rem 0.75rem;
+    border-color: var(--input);
+    border-radius: calc(var(--radius) * 0.8);
+    background-color: transparent;
+    color: var(--popover-foreground);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.tour-popover .driver-popover-footer-btn:is(:hover, :focus-visible) {
+    background-color: var(--accent);
+}
+
+.tour-popover .driver-popover-next-btn,
+.tour-popover .driver-popover-next-btn:is(:hover, :focus-visible) {
+    border-color: var(--primary);
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+}
+
+.tour-popover :is(.driver-popover-footer-btn, .driver-popover-close-btn):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.tour-popover .driver-popover-arrow-side-top {
+    border-top-color: var(--popover);
+}
+
+.tour-popover .driver-popover-arrow-side-right {
+    border-right-color: var(--popover);
+}
+
+.tour-popover .driver-popover-arrow-side-bottom {
+    border-bottom-color: var(--popover);
+}
+
+.tour-popover .driver-popover-arrow-side-left {
+    border-left-color: var(--popover);
+}

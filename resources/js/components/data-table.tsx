@@ -98,7 +98,7 @@ export function DataTable<T extends object>({
     return (
         <div className="flex min-w-0 flex-col gap-3">
             {(searchPlaceholder || filters) && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div data-tour="table-filters" className="flex flex-wrap items-center gap-2">
                     {searchPlaceholder && (
                         <InputGroup className="w-full sm:w-80">
                             <InputGroupInput
@@ -123,7 +123,7 @@ export function DataTable<T extends object>({
                 </div>
             )}
 
-            <div className="overflow-hidden rounded-xl border bg-card" aria-busy={isLoading}>
+            <div data-tour="table" className="overflow-hidden rounded-xl border bg-card" aria-busy={isLoading}>
                 {bulkActions && tickedHere.length > 0 && (
                     <div
                         className="flex flex-wrap items-center gap-2 border-b bg-accent px-3 py-2 text-sm"
@@ -140,7 +140,7 @@ export function DataTable<T extends object>({
                         {table.getHeaderGroups().map((group) => (
                             <TableRow key={group.id} className="hover:bg-transparent">
                                 {bulkActions && (
-                                    <TableHead className="w-10 pl-3">
+                                    <TableHead data-tour="table-selection" className="w-10 pl-3">
                                         <Checkbox
                                             aria-label="Selecionar todos desta página"
                                             checked={tickedHere.length > 0 && tickedHere.length === ids.length}
@@ -228,7 +228,10 @@ export function DataTable<T extends object>({
             </div>
 
             {page.total > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground tabular-nums">
+                <div
+                    data-tour="table-pages"
+                    className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground tabular-nums"
+                >
                     <span>
                         {formatNumber(page.from)}–{formatNumber(page.to)} de {formatNumber(page.total)}
                     </span>

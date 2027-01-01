@@ -3,11 +3,13 @@ import { DataTable, columnsFor } from '@/components/data-table';
 import { PageHeader } from '@/components/page-header';
 import { FilterSelect } from '@/components/table-filters';
 import { ToneBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { useDialogSubject } from '@/hooks/use-dialog-subject';
 import { useTableQuery } from '@/hooks/use-table-query';
 import { formatContact, formatCpf, formatDateTime } from '@/lib/format';
 import type { Page } from '@/lib/page';
+import { customersTour } from '@admin/features/customers/customers/tour';
 import { TRASH_FILTER } from '@admin/lib/trash-filter';
 import { Link } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
@@ -80,6 +82,7 @@ const columns = column.columns([
 ]);
 
 export default function CustomersIndex({ page, can }: Props) {
+    useTour(customersTour);
     const table = useTableQuery('name');
     const confirmation = useDialogSubject<{ ids: string[]; restore: boolean }>();
     const clearSelection = useRef<() => void>(undefined);

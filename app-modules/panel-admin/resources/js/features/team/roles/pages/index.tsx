@@ -1,10 +1,12 @@
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { ToneBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDialogSubject } from '@/hooks/use-dialog-subject';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { rolesTour } from '@admin/features/team/roles/tour';
 import { Link } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import routes from '@/wayfinder/routes/admin/roles';
@@ -13,6 +15,7 @@ type Role = Vevey.PanelAdmin.Features.Team.Roles.Data.RoleRowData;
 
 /** Only who manages roles gets here, so every action shows. */
 export default function RolesIndex({ roles }: { roles: Role[] }) {
+    useTour(rolesTour);
     const deletion = useDialogSubject<Role>();
 
     return (
@@ -27,7 +30,7 @@ export default function RolesIndex({ roles }: { roles: Role[] }) {
                     </Button>
                 }
             />
-            <div className="overflow-hidden rounded-xl border bg-card">
+            <div data-tour="table" className="overflow-hidden rounded-xl border bg-card">
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">

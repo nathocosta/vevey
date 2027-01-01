@@ -2,6 +2,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DescriptionItem, DescriptionList } from '@/components/description-list';
 import { FormDialog } from '@/components/form-dialog';
 import { PageHeader } from '@/components/page-header';
+import { useTour } from '@/components/tour';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +11,7 @@ import type { Option } from '@/lib/page';
 import { CustomerAddresses } from '@admin/features/customers/customer-addresses/components/customer-addresses';
 import { CustomerContacts } from '@admin/features/customers/customer-contacts/components/customer-contacts';
 import { CustomerForm } from '@admin/features/customers/customers/components/customer-form';
+import { customerTour } from '@admin/features/customers/customers/tour';
 import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import customers from '@/wayfinder/routes/admin/customers';
@@ -22,6 +24,7 @@ type Props = {
 };
 
 export default function CustomerShow({ customer, contactTypes, contactSources, states }: Props) {
+    useTour(customerTour);
     const [isEditing, setIsEditing] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
     const canTrash = customer.isDeleted ? customer.canRestore : customer.canDelete;
@@ -35,6 +38,7 @@ export default function CustomerShow({ customer, contactTypes, contactSources, s
                     <>
                         {canTrash && (
                             <Button
+                                data-tour={customer.isDeleted ? 'restore' : 'delete'}
                                 variant={customer.isDeleted ? 'outline' : 'destructive'}
                                 onClick={() => setIsConfirming(true)}
                             >
@@ -43,7 +47,7 @@ export default function CustomerShow({ customer, contactTypes, contactSources, s
                             </Button>
                         )}
                         {customer.canUpdate && (
-                            <Button onClick={() => setIsEditing(true)}>
+                            <Button data-tour="edit" onClick={() => setIsEditing(true)}>
                                 <Pencil />
                                 Editar
                             </Button>
@@ -57,7 +61,7 @@ export default function CustomerShow({ customer, contactTypes, contactSources, s
                     <AlertDescription>Este cliente está na lixeira.</AlertDescription>
                 </Alert>
             )}
-            <Card>
+            <Card data-tour="customer-data">
                 <CardHeader>
                     <CardTitle>Dados do cliente</CardTitle>
                 </CardHeader>

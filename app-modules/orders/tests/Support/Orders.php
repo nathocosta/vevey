@@ -6,6 +6,7 @@ namespace Vevey\Orders\Tests\Support;
 
 use Illuminate\Support\Str;
 use Vevey\Catalog\Models\Product;
+use Vevey\Customers\Models\Customer;
 use Vevey\Inventory\Tests\Support\Stock;
 use Vevey\Orders\Actions\PlaceOrder;
 use Vevey\Orders\DTOs\BuyerData;
@@ -26,7 +27,7 @@ final class Orders
     /**
      * A site pickup order of 2 units of a product with 10 in stock, waiting for its Pix.
      */
-    public static function site(PaymentMethod $method = PaymentMethod::Pix): PlacedOrderData
+    public static function site(PaymentMethod $method = PaymentMethod::Pix, ?Customer $customer = null): PlacedOrderData
     {
         $product = Product::factory()->create(['price_cents' => brl(1000), 'promo_price_cents' => null]);
         Stock::receive($product->id, 10);
@@ -35,7 +36,7 @@ final class Orders
             orderId: (string) Str::uuid7(),
             channel: OrderChannel::Web,
             paymentMethod: $method,
-            buyer: new BuyerData('Maria Souza', 'maria@example.com'),
+            buyer: new BuyerData('Maria Souza', 'maria@example.com', customerId: ($customer ?? Customer::factory()->create())->id),
             items: [new PlaceOrderItemData($product->id, 2)],
             expectedTotal: brl(2000),
         ));
@@ -47,9 +48,9 @@ final class Orders
         Charges::deliverWebhook($charge);
     }
 
-    public static function paid(): Order
+    public static function paid(?Customer $customer = null): Order
     {
-        $placed = self::site();
+        $placed = self::site(customer: $customer);
         self::pay($placed->charge);
 
         return self::find($placed->order->id);

@@ -119,6 +119,29 @@ final class Order extends Model
     }
 
     /**
+     * An online order no money came in for. Once paid, giving up means a refund, which the shop decides.
+     */
+    public function canBeCancelledByBuyer(): bool
+    {
+        return ! $this->channel->isPos()
+            && $this->cancelled_at === null
+            && $this->paid_at === null
+            && in_array($this->payment_status, self::UNPAID, true);
+    }
+
+    /**
+     * Records the cancellation, for an action that already locked the order and checked that it may be cancelled.
+     */
+    public function cancel(string $note): void
+    {
+        $from = $this->fulfillment_status;
+        $this->fulfillment_status = FulfillmentStatus::Cancelled;
+        $this->cancelled_at = now();
+        $this->save();
+        $this->recordStatus(OrderStatusKind::Fulfillment, $from->value, FulfillmentStatus::Cancelled->value, null, $note);
+    }
+
+    /**
      * The one step the order can take now in separation and delivery, or null when there is none: it is over, not paid,
      * or paid without its stock. What already left the shop can still be marked delivered, even if refunded on the way.
      */

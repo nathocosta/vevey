@@ -31,6 +31,7 @@ use Vevey\Orders\Enums\DeliveryMethod;
 use Vevey\Orders\Enums\FulfillmentStatus;
 use Vevey\Orders\Enums\OrderPaymentStatus;
 use Vevey\Orders\Enums\OrderStatusKind;
+use Vevey\Orders\Exceptions\CustomerAccountRequired;
 use Vevey\Orders\Exceptions\OrderAlreadyPlaced;
 use Vevey\Orders\Exceptions\OrderIsEmpty;
 use Vevey\Orders\Exceptions\OrderQuantityRefused;
@@ -88,6 +89,7 @@ final readonly class PlaceOrder
      * @throws InvalidArgumentException when the data makes no order: a bad id or ZIP code, shipping at the counter, a payment method the channel does not take or a site order without the
      *                                  total the customer saw
      * @throws OrderIsEmpty|OrderQuantityRefused
+     * @throws CustomerAccountRequired when a site order has no customer
      * @throws TextIsBlank when the buyer has no name
      * @throws TextIsTooLong
      * @throws ProductsUnavailable when a product is not for sale
@@ -296,6 +298,7 @@ final readonly class PlaceOrder
             return;
         }
 
+        throw_if($data->channel->isWeb() && $data->buyer->customerId === null, CustomerAccountRequired::class, $data->orderId);
         throw_if($data->channel->isWeb() && ! $data->expectedTotal instanceof Money, InvalidArgumentException::class, 'A site order needs the total the customer saw.');
         throw_unless($data->paymentMethod->canBeChargedByProvider(), InvalidArgumentException::class, "An online order cannot be paid with {$data->paymentMethod->value}.");
 

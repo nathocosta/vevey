@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Vevey\Orders\DTOs;
 
 /**
- * Who is buying, copied into the order as it is now (ADR 4). `customerId` is null for a guest.
+ * Who is buying, copied into the order as it is now (ADR 4). The site
+ * needs `customerId`; the counter and WhatsApp may sell without one.
  */
 final readonly class BuyerData
 {

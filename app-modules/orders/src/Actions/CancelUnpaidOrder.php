@@ -8,8 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 use Vevey\Inventory\Actions\ReleaseReservation;
-use Vevey\Orders\Enums\FulfillmentStatus;
-use Vevey\Orders\Enums\OrderStatusKind;
 use Vevey\Orders\Models\Order;
 use Vevey\Payments\Actions\FindOrderCharges;
 use Vevey\Payments\Actions\SyncPaymentWithProvider;
@@ -48,12 +46,7 @@ final readonly class CancelUnpaidOrder
                 return false;
             }
 
-            $from = $order->fulfillment_status;
-            $order->fulfillment_status = FulfillmentStatus::Cancelled;
-            $order->cancelled_at = now();
-            $order->save();
-            $order->recordStatus(OrderStatusKind::Fulfillment, $from->value, FulfillmentStatus::Cancelled->value, null, 'Pix vencido sem pagamento');
-
+            $order->cancel('Pix vencido sem pagamento');
             $this->release->handle($orderId);
 
             return true;

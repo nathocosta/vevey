@@ -10,7 +10,7 @@ use Vevey\Payments\Enums\PaymentMethod;
 
 /**
  * Asks for a charge of an order at the provider. The amount is the order's to decide: payments does not know orders.
- * `expiresAt` is when a Pix stops accepting payment (usually with the stock reservation); null for a card.
+ * `expiresAt` is when a Pix stops accepting payment (before the stock reservation ends, ADR 2); null for a card.
  */
 final readonly class CreateChargeData
 {

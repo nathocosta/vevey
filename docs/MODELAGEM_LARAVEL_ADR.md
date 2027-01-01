@@ -113,9 +113,9 @@ Regras transversais, todas decididas em 2026-11-02:
   nem a que vence antes da expiração pedida: esta é cancelada e substituída. A recusa de pedido já pago vale
   inclusive no balcão (`RecordManualPayment`), para um duplo clique não anunciar dois pagamentos. As duas ações rodam sob
   um lock por pedido no cache. Pagamento dividido num mesmo pedido continua adiado.
-- **Estorno total encerra o pedido** (decidido 2026-12-31, a implementar): um pedido estornado por inteiro não aceita novo
-  pagamento, online ou no balcão; quem quiser comprar de novo faz outro pedido. Hoje `OrderPaymentLock` só recusa o
-  pedido pago ou estornado em parte; passa a recusar todo pedido que já teve uma cobrança paga, mesmo devolvida.
+- **Estorno total encerra o pedido** (decidido e implementado em 2026-12-31): um pedido estornado por inteiro não aceita novo
+  pagamento, online ou no balcão; quem quiser comprar de novo faz outro pedido. O `OrderPaymentLock` recusa todo
+  pedido que já teve uma cobrança paga, mesmo devolvida.
 - `method`: `pix`, `credit_card`, `debit_card`, `cash`. Sem boleto: compensa em dias e a reserva de estoque dura minutos.
   Online, só Pix e crédito; débito e dinheiro só no balcão, onde todo método é pagamento manual (cartão é a maquininha).
   Pix sempre com expiração.
@@ -128,6 +128,9 @@ Regras transversais, todas decididas em 2026-11-02:
   horas (cartão não expira, ficaria pagável); um Pix também fecha quando expirar. O pedido de
   cancelamento fica gravado (`cancel_requested_at`): uma cobrança ainda sem resposta é reenviada com o mesmo id, para
   achá-la no provedor, e cancelada; se o provedor seguir sem responder, a varredura cancela assim que ela abrir.
+- **Pagou uma, cancela as outras do mesmo pedido** (issue #15, decidido e implementado em 2027-01-01): a cada
+  `PaymentConfirmed`, `CancelOtherCharges` chama `CancelCharge` para as cobranças ainda abertas daquele pedido. Se duas forem
+  pagas quase juntas, nada é estornado sozinho: o Admin é avisado no sininho e no pedido, e estorna uma.
 - **Recusada, expirada ou cancelada que a consulta diz paga**: grava `paid` e anuncia `PaymentConfirmed`. O dinheiro entrou
   (cartão recusado tentado de novo na mesma cobrança, Pix pago no último segundo). O que acontece com o estoque está
   na ADR 2, "Pagamento confirmado depois da reserva".
@@ -307,13 +310,18 @@ Discussão sobre `direction`:
 - **Devolução** (atualizado 20/12): o inventory não define o que é uma devolução; quem chama manda a referência. Até o orders
   decidir como registra devoluções, vale uma devolução por produto por pedido (a mesma unique do ledger). Devolução parcial
   em mais de uma vez está na issue #8.
-- **Pagamento confirmado depois da reserva** (adiado em 09/11, decidido 2026-12-31; a implementar no orders). Um Pix vencido não
+- **Pagamento confirmado depois da reserva** (adiado em 09/11, decidido e implementado em 2026-12-31). Um Pix vencido não
   pode mais ser pago, mas um pago no prazo pode ser confirmado depois dele:
   - **A reserva vence 10 minutos depois do Pix** (Pix de 30 minutos, reserva de 40). A folga cobre o atraso normal da
     confirmação.
   - **Se mesmo assim a reserva já venceu**, o pedido fica `paid`, **sem baixa automática**, e o Admin recebe um alerta para
     decidir entre entregar e estornar. O listener trata o caso (`ReservationExpired`) e termina sem erro, senão o relay
     repetiria a mensagem para sempre. Vale também para o cartão, cuja cobrança não vence.
+  - **`orders.stock_taken_at`** diz quando o estoque do pedido saiu. Pago com ele vazio é um pedido à espera dessa decisão:
+    ninguém o separa até o Admin entregar mesmo assim (`TakeStockOfPaidOrder`, que pode deixar o saldo negativo, como no
+    balcão) ou estornar. Decide quem pode estornar (`create_payment_refunds`).
+  - Desde 2027-01-01 o pedido com Pix é cancelado quando a reserva vence (ADR 4). Pago depois disso, só resta estornar; a
+    escolha de entregar vale para o pedido com cartão e para a confirmação que chega antes do cancelamento.
 - **Expiração lazy**: `reserved` conta só `active AND expires_at > now()`. Job no scheduler marca `released`
   periodicamente para limpar, mas a correção não depende do job rodar. **Garantido em 20/12** calculando o reservado na
   leitura (ver "Disponível calculado na leitura" abaixo): uma reserva para de contar no instante em que vence, com ou sem job.
@@ -416,9 +424,9 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
 - `orders.payment_status`: `pending`, `paid`, `failed`, `refunded`, `partially_refunded`, `expired`. É o resumo do
   dinheiro do pedido, que pode ter várias cobranças; o histórico de cada uma fica no `payments`.
 - **O status de pagamento é calculado, não traduzido do evento** (decidido 2026-12-31, substitui a tradução evento a evento de
-  30/12; a implementar no orders, issue #12, inclusive o case `partially_refunded` no enum `OrderPaymentStatus`). O evento só
+  30/12; implementado em 2026-12-31 no `SyncOrderPayment`). O evento só
   avisa que algo mudou: pode repetir e chegar fora de ordem (ADR 10). Todos os listeners chamam a mesma action do orders,
-  que trava o pedido, pede ao `payments` a situação atual das cobranças (action de leitura, a criar) e aplica a primeira
+  que trava o pedido, pede ao `payments` a situação atual das cobranças (`FindOrderCharges`) e aplica a primeira
   linha que servir:
 
   | Cobranças do pedido | `payment_status` |
@@ -436,20 +444,42 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
     `fulfillment_status = cancelled`), e uma cobrança também é cancelada quando o cliente troca de forma de pagamento. Uma
     cobrança cancelada ainda pode virar paga (ADR 1).
   - A baixa do estoque acontece uma vez por pedido, na primeira vez que ele fica pago (`paid_at` vazio).
+  - Implementado em `SyncOrderPayment` (2026-12-31). Cobrança recusada ou vencida não solta a reserva, que acaba sozinha.
   - Estorno total encerra o pedido: não aceita novo pagamento (ADR 1).
   - Limite: com pagamento dividido (adiado, issue #13), "pago" e "estornado por inteiro" passam a ser a soma das cobranças.
-  - Pedido já cancelado que recebe um pagamento continua adiado (issue #13).
+  - Pedido já cancelado que recebe um pagamento: o que fazer continua em aberto (issue #13). Por ora ele segue cancelado, não
+    baixa estoque, e o Admin é avisado para estornar; nada é estornado sozinho.
 - `orders.fulfillment_status`: `pending`, `preparing`, `ready`, `shipped`, `delivered`, `cancelled`. **É uma máquina de estado**
-  (decidido 2026-12-31, a implementar): `canMoveTo()` no enum e um único lugar que muda o status, como no `payments`. O caminho
-  é `pending → preparing → ready → shipped → delivered`, com retirada indo de `ready` para `delivered`. De quais estados
-  se pode cancelar fica para a issue #12.
+  (decidido e implementado em 2026-12-31): `FulfillmentStatus::next()` diz o próximo passo, e só `MoveOrderFulfillment` muda o
+  status. O caminho é `pending → preparing → ready → shipped → delivered`, com retirada indo de `ready` para `delivered`, um
+  passo por vez e sem volta. Só anda o pedido pago e com o estoque baixado; o que já foi enviado pode ser marcado como
+  entregue mesmo se estornado no caminho. Permissão: `update_orders` (Admin, Atendente e Logística). Cancelar não é um
+  desses passos: de quais estados uma pessoa pode cancelar fica para a issue #12.
+- **Pix vencido cancela o pedido** (decidido e implementado em 2027-01-01): `orders:cancel-unpaid`, a cada minuto, cancela o
+  pedido não pago 10 minutos depois de o Pix vencer (40 da criação), a folga para o aviso atrasado do provedor. Antes de
+  cancelar, `CancelUnpaidOrder` consulta o provedor uma última vez; se ele disser pago, não cancela. Sem resposta, cancela
+  mesmo assim. Solta a reserva e grava o histórico. Para comprar de novo, o cliente faz outro pedido. Não vale para cartão,
+  cuja cobrança não vence.
 - `orders.delivery_method`: `delivery`, `pickup`.
 - Timestamps de transição: `paid_at`, `shipped_at`, `delivered_at`, `cancelled_at`.
-- `orders.number` gravado (ex. `VV-2026-000123`), não derivado do id.
+- `orders.number` gravado (ex. `VV-2026-000123`), não derivado do id. Sequência por ano, na tabela `order_number_counters`:
+  a linha do ano fica travada até o commit do pedido, então não repete nem deixa buraco.
+- **Criação do pedido** (`PlaceOrder`, implementada em 2026-12-31): a única porta de entrada, para todos os canais.
+  - Site e WhatsApp: pedido, itens, histórico e reserva numa transação só; a cobrança abre depois do commit (ADR 1). O
+    cliente tem 30 minutos para pagar, contados da criação, e a reserva dura 40 (ADR 2).
+  - Balcão: nasce `paid` e `delivered`, com a baixa do estoque e o pagamento na mesma transação (ADR 5).
+  - **O id do pedido vem de quem chama**, gerado ao abrir a tela. Reenviar os mesmos dados devolve o mesmo pedido e a mesma
+    cobrança; reenviar com qualquer dado diferente é recusado (`OrderAlreadyPlaced`), e a tela começa outro pedido.
+  - O preço é o do catálogo na hora de gravar. O frete é informado por quem chama. O desconto é zero até cupom e
+    desconto no Pix serem decididos.
+  - **Preço mudou entre o carrinho e a confirmação** (decidido e implementado em 2027-01-01): o site manda o total que o
+    cliente viu (`expectedTotal`). Se não for o atual, para mais ou para menos, o pedido é recusado (`PriceChanged`, com o
+    novo total) e o cliente confirma de novo. No balcão vale o preço atual.
 - `orders.customer_id` **nullable**; pedido guarda snapshot do cliente (`customer_name`, `customer_email`,
   `customer_phone`). Visitante e WhatsApp não geram conta fake.
 - Endereço de entrega é snapshot no pedido (`shipping_*`); `pickup` não tem endereço.
-- `order_status_histories` gravada pela aplicação (não por trigger).
+- `order_status_histories` gravada pela aplicação (não por trigger), na transação da mudança: qual dos dois status, de, para e
+  quem fez (vazio quando foi o cliente ou um aviso de pagamento).
 - `orders.seller_id`: FK users, **nullable, criado desde já** (decidido 2026-11-04). Preenchido no balcão quando
   houver quem informe; ranking e comissão ficam para quando o stakeholder pedir. Não vira regra obrigatória.
 
@@ -681,6 +711,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Chave primária | **decidido 09/11**: UUID em todos os models (`HasUuids`, v7), FKs `foreignUuid`, morphs `uuidMorphs`; migration de `users` já alterada |
 | Provedor Pix | **pendente 09/11**: ainda não escolhido; só bloqueia o `integration-‹pix›` |
 | Status de pagamento do pedido | **decidido 30/12**: ganha `partially_refunded`, sem `cancelled`. **31/12**: calculado pelas cobranças a cada evento; estorno total encerra o pedido (ADRs 1 e 4) |
+| Pix vencido sem pagamento | **decidido 01/01/2027**: cancela o pedido 10 min depois do vencimento (ADR 4) |
 | Status de separação e entrega | **decidido 31/12**: máquina de estado no enum, um único lugar que muda (ADR 4) |
 | Pagamentos (detalhes) | **decidido 20/12**: GET no provedor é a verdade em toda transição; `cancelled`; estorno em `payment_refunds`; provider como enum PHP (ADR 1) |
 | Fronteira com o provedor | **decidido 30/12**: banco primeiro, depois o provedor; nada muda de status sem resposta do provedor ("não encontrado" não é resposta); reenvio só a provedor idempotente; criar cobrança não move dinheiro; cobrança aberta reaproveitada (ADR 1) |
@@ -696,6 +727,8 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Devolução no estoque | **decidido 20/12, provisório**: referência dada por quem chama, uma por produto por pedido; parcial na issue #8 |
 | `stock:rebuild` | **decidido 20/12**: só comando manual; reconciliação diária só avisa |
 | Fuso da conexão com o Postgres | **decidido 30/12**: a conexão usa o fuso do app (`APP_TIMEZONE`); sem isso, banco em UTC faz reserva recente parecer vencida |
+| Telas da equipe e da loja | **decidido 01/01/2027**: Inertia + React nas duas; Filament e Livewire saem (ADR 11) |
+| Regra de negócio | **decidido 01/01/2027**: a action recusa o que quebra a regra, venha de onde vier; o form request valida a entrada (ADR 11) |
 | Alertas de estoque | **provisório 30/12**: sininho do painel para Admin e Logistics; quem recebe e por onde na issue #9 |
 
 ---
@@ -707,7 +740,7 @@ users (+ tabelas do módulo RBAC), customers, customer_identities, customer_addr
 categories, products, category_product
 attributes, attribute_values, attribute_value_product
 stock_operations, stock_movements, stock_reservations, stock_levels
-orders, order_items, order_adjustments, order_status_histories (carts? wishlists? reviews? só se pedidos)
+orders, order_items, order_adjustments, order_status_histories, order_number_counters (carts? wishlists? reviews? só se pedidos)
 payments, payment_events, payment_refunds
 outbox_messages
 coupons
@@ -718,7 +751,7 @@ media (spatie)
 
 - `brick/money` (cast de dinheiro)
 - `spatie/laravel-medialibrary` (imagens)
-- Filament (painel staff), scheduler do Laravel (expiração de reservas)
+- Inertia + React (painel e loja, ADR 11; o Filament sai), scheduler do Laravel (expiração de reservas)
 - Postgres com `timestampTz` e colunas geradas via `->storedAs(...)`
 
 ---
@@ -744,12 +777,12 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 
 | Módulo | O que é |
 |---|---|
-| `panel-admin` | Filament em `/admin` para o staff. O **PDV** (venda no balcão, pedido `pos`) é uma página Filament aqui, sem módulo próprio. |
-| `panel-site` | Frontend público em Blade + Livewire + Tailwind: vitrine, busca, carrinho, checkout **e área do cliente** (`/conta`). Não é painel Filament; o nome segue o padrão `panel-*` de interface. |
+| `panel-admin` | Painel do staff em `/admin`, em Inertia + React (ADR 11; até a troca das telas, Filament). O **PDV** (venda no balcão, pedido `pos`) é uma página daqui, sem módulo próprio. |
+| `panel-site` | Frontend público em Inertia + React + Tailwind (ADR 11): vitrine, busca, carrinho, checkout **e área do cliente** (`/conta`). O nome segue o padrão `panel-*` de interface. |
 
 ### Regras
 
-1. **Resources, páginas e widgets do Filament ficam nos `panel-*`**, nunca no módulo de domínio.
+1. **Tela fica nos `panel-*`** (rotas, controllers, form requests, queries de tela e React), nunca no módulo de domínio.
 2. **Código compartilhado fica em `app/`** por enquanto: model `User` (staff), cast Money, helpers. Só vira módulo se crescer.
 3. **Integrações por adapter**: cada provedor é um módulo `integration-*`; a interface (contrato) fica no módulo de domínio e o
    bind acontece no ServiceProvider da integração. Candidatas: `integration-‹pix›` (`PaymentGateway`, provedor ainda não
@@ -786,7 +819,7 @@ permissions, shared, app/                     ← usados por todos
    mesmo chama `FulfillReservation` no inventory.
 4. **Nenhum model atravessa a fronteira entre domínios.** DTOs e eventos levam IDs, valores, enums e outros DTOs. Relações
    Eloquent entre módulos não são declaradas no domínio.
-5. **Painéis são a exceção.** O Filament precisa de Eloquent: `panel-admin` e `panel-site` usam models de qualquer módulo e,
+5. **Painéis são a exceção.** Para ler, `panel-admin` e `panel-site` usam models de qualquer módulo (escrita só por action, ADR 11) e,
    se precisarem de relação entre módulos para exibir (pedido → pagamentos), registram com `resolveRelationUsing` no próprio
    ServiceProvider. Painéis também podem escutar eventos (ex.: notificar admin em `StockBelowReorderPoint`).
 6. **Integração**: contrato no domínio, bind no `integration-*` (regra 3 da seção anterior).
@@ -832,7 +865,7 @@ permissions, shared, app/                     ← usados por todos
 
 ### Carrinho
 
-**Decidido 09/11, por enquanto:** só componente Livewire no `panel-site`, em sessão, sem tabela `carts`. O pedido nasce pelo
+**Decidido 09/11, por enquanto** (ajustado em 01/01/2027 pela ADR 11)**:** só no `panel-site`, guardado na sessão do servidor, sem tabela `carts`. O pedido nasce pelo
 serviço de `orders` no checkout. Se vier carrinho entre dispositivos (RF003) ou pedido por link de WhatsApp, a tabela `carts`
 entra em `orders`.
 
@@ -997,3 +1030,82 @@ Cada módulo registra os próprios eventos no `OutboxEventRegistry`, no seu Serv
 [Idempotent consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html) (Chris Richardson);
 [Transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)
 (AWS); [`SKIP LOCKED`](https://www.postgresql.org/docs/current/sql-select.html) (PostgreSQL).
+
+---
+
+## 17. ADR 11 — Telas em Inertia + React, regras nas actions (decidido 2027-01-01)
+
+**Estado.** Decidido. A troca das telas vem no PR seguinte ao do módulo `orders`; até lá o painel continua em Filament.
+
+**Contexto.** O painel da equipe é Filament (Livewire) e a loja estava prevista em Blade + Livewire. Três motivos para mudar:
+
+- **Segurança.** O Livewire manda o estado do componente ao navegador e o recebe de volta, e falhas graves saíram daí:
+  execução de código em 2024, 2025 e de novo em 29/12/2026
+  ([GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p)).
+  Com Inertia, a tela envia formulários comuns, que o Laravel valida. Não elimina o risco: troca por dependências de
+  JavaScript, que também precisam de atualização.
+- **Um padrão só.** Loja e painel com as mesmas ferramentas.
+- **Regra no lugar certo.** O Filament grava direto no model, então parte das regras hoje vive na tela.
+
+**Decisão.** `panel-admin` e `panel-site` em Inertia + React + TypeScript. Filament e Livewire saem do projeto, e um teste
+impede que voltem.
+
+### Opções avaliadas
+
+| Opção | Resultado |
+|---|---|
+| **A. React na loja e no painel** | **Escolhida** |
+| B. React só na loja, painel em Filament | Menos trabalho agora, mas dois jeitos de fazer tela e o Livewire continua exposto |
+| C. Blade + Livewire na loja, Filament no painel | O deploy mais simples, com a mesma dependência do Livewire |
+
+### Como uma tela funciona
+
+```
+rota -> form request (autoriza e valida) -> controller -> query (lê) ou action do domínio (muda)
+                                                 |
+     página React <- classe de saída da tela (campo por campo) <-+
+```
+
+- **Uma fatia por funcionalidade**, com a mesma pasta no PHP (`src/Features/{Grupo}/{Funcionalidade}`), no React
+  (`resources/js/features/...`), nas rotas e nos testes.
+- **Controller** só com métodos de resource ou `__invoke()`. Não autoriza nem valida: chama uma action ou query e responde.
+  Pode capturar a exceção do domínio e devolver aviso ou erro de campo.
+- **Form request** por endpoint que checa algo: permissão em `authorize()`, entrada em `rules()`. Registro de outra pessoa
+  responde 404.
+- **Nenhum model vai para a página.** Uma classe de saída do painel (`Data/`) lista cada campo. É diferente do DTO entre
+  módulos (`DTOs/`, ADR 8), que continua como está.
+- **Tipos e rotas do TypeScript são gerados do PHP.** A CI confere tipos e build.
+- **Dinheiro** vai em centavos e é formatado num lugar só. Datas vão em ISO 8601.
+- Um painel nunca importa o outro. O que os dois usam fica na raiz (`resources/js`, `app/`).
+
+### A action recusa o que quebra uma regra de negócio
+
+Uma action também é chamada por job, comando, listener e outra action, sem form request. Então:
+
+- O **form request** valida a entrada: campo obrigatório, formato, tamanho, o erro que aparece no campo.
+- A **action** recusa, com uma exceção do domínio, o que quebra uma regra de negócio, venha de onde vier.
+- A mesma regra pode aparecer nos dois lugares; os dois leem a mesma fonte (um método do model ou do enum, um normalizador).
+- Corrida se confere na action, com a linha travada. O `CHECK` do banco é a última barreira, não a mensagem para a pessoa.
+- A action não autoriza: quem pode fazer o quê é do form request, pelas policies.
+- **Toda escrita de tela passa por uma action.** O painel não grava em model.
+
+A exceção fica em `Exceptions/` do módulo e tem o nome da regra, sem sufixo (`PriceChanged`, `InsufficientStock`).
+
+| Módulo | Hoje | Falta |
+|---|---|---|
+| `orders`, `payments` | actions com exceções próprias | revisar limites que só a tela confere (tamanho de texto, quantidade máxima) |
+| `customers` | actions com exceções próprias | campos em branco ou longos demais em nome e endereço |
+| `inventory` | actions, mas a recusa é `InvalidArgumentException` | exceções com nome, para a tela mostrar o motivo |
+| `catalog` | sem action de escrita: o Filament grava no model | criar, editar, duplicar e excluir produto, categoria e atributo; preço promocional menor que o normal; valor de atributo em uso não sai; slug, SKU e código de barras únicos |
+| `permissions` | sem action de escrita | criar e editar papel e trocar as permissões dele |
+
+### Consequências
+
+- O domínio quase não muda. O painel é refeito, com os testes de tela. Upload de fotos, sininho, filtros e login, que o
+  Filament dava prontos, passam a ser nossos.
+- Os 19 enums trocam os contratos do Filament (rótulo, cor, descrição) por contratos em `app/`.
+- O deploy ganha um build de front-end.
+- A vitrine e o produto precisam chegar ao navegador com o HTML pronto, para buscadores e prévia de link. Isso pede
+  renderização no servidor (SSR), com um processo Node em produção. **Em aberto** até a hospedagem ser escolhida; o painel
+  não precisa.
+- Enquanto o Filament estiver no ar, Livewire e Filament ficam na última versão corrigida.

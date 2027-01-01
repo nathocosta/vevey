@@ -57,7 +57,7 @@ test('the order waiting for payment shows the Pix until its time is over', funct
 
     travel(31)->minutes();
 
-    get(route('site.orders.show', $placed->order->id))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('order.situation.value', 'payment_late')->where('order.pix', null));
+    get(route('site.orders.show', $placed->order->id))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('order.situation.value', 'payment_late')->where('order.pix', null)->where('order.mayStillBePaid', true));
 });
 
 test('the paid order shows the steps of a pickup', function (): void {
@@ -81,7 +81,7 @@ test('a customer cancels an order while it is not paid', function (): void {
     get($address)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('order.canCancel', true)->where('order.onlyShopCancels', false));
     delete(route('site.orders.destroy', $placed->order->id))->assertRedirect($address);
 
-    get($address)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('order.situation.value', 'cancelled')->where('order.canCancel', false)->where('order.pix', null));
+    get($address)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('order.situation.value', 'cancelled')->where('order.mayStillBePaid', false)->where('order.canCancel', false)->where('order.pix', null));
 });
 
 test('a paid order is not cancelled here, and the page says who does it', function (): void {

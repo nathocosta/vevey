@@ -14,6 +14,7 @@ use Vevey\Customers\Exceptions\WrongPassword;
 use Vevey\PanelSite\Features\Account\Password\Http\Requests\ChangePasswordRequest;
 use Vevey\PanelSite\Features\Account\Password\Http\Requests\ShowPasswordRequest;
 use Vevey\PanelSite\Shared\Support\CurrentCustomer;
+use Vevey\PanelSite\Shared\Support\NewPasswordRules;
 
 final readonly class PasswordController
 {
@@ -21,7 +22,7 @@ final readonly class PasswordController
 
     public function edit(ShowPasswordRequest $request): Response
     {
-        return Inertia::render('password/edit');
+        return Inertia::render('password/edit', ['passwordHint' => NewPasswordRules::hint()]);
     }
 
     public function update(ChangePasswordRequest $request, ChangePassword $change): RedirectResponse

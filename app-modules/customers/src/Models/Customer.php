@@ -63,6 +63,11 @@ final class Customer extends Authenticatable
     use Notifiable;
     use SoftDeletes;
 
+    public const int PASSWORD_MIN_LENGTH = 8;
+
+    /** Bcrypt reads no further than this. In bytes: a letter with an accent takes two. */
+    public const int PASSWORD_MAX_BYTES = 72;
+
     /**
      * @return HasMany<CustomerIdentity, $this>
      */

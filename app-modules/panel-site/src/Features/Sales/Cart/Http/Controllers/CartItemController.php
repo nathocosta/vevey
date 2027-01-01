@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\FlashesToast;
 use Illuminate\Http\RedirectResponse;
 use Vevey\Catalog\Actions\FindProductsForSale;
 use Vevey\Inventory\Support\StockAvailability;
+use Vevey\Orders\Actions\PlaceOrder;
 use Vevey\PanelSite\Features\Sales\Cart\Http\Requests\AddCartItemRequest;
 use Vevey\PanelSite\Features\Sales\Cart\Http\Requests\RemoveCartItemRequest;
 use Vevey\PanelSite\Features\Sales\Cart\Http\Requests\UpdateCartItemRequest;
@@ -76,8 +77,11 @@ final readonly class CartItemController
         return back();
     }
 
+    /**
+     * For one order, which has its own limit however much there is.
+     */
     private function available(string $productId): int
     {
-        return $this->stock->forProducts([$productId])[$productId]->available;
+        return min($this->stock->forProducts([$productId])[$productId]->available, PlaceOrder::MAX_QUANTITY);
     }
 }

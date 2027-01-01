@@ -16,6 +16,7 @@ use Vevey\PanelSite\Features\Account\Registration\Http\Requests\RegisterAccountR
 use Vevey\PanelSite\Features\Account\Registration\Http\Requests\ShowRegistrationRequest;
 use Vevey\PanelSite\Shared\Support\AfterSignIn;
 use Vevey\PanelSite\Shared\Support\CurrentCustomer;
+use Vevey\PanelSite\Shared\Support\NewPasswordRules;
 
 /**
  * An account is always a new customer. An e-mail the shop already knows is refused, never joined to who gave it: nobody
@@ -25,7 +26,14 @@ final readonly class RegistrationController
 {
     public function create(ShowRegistrationRequest $request, AfterSignIn $afterSignIn): Response|RedirectResponse
     {
-        return CurrentCustomer::get() instanceof Customer ? to_route('site.orders.index') : Inertia::render('registration/create', ['isBuying' => $afterSignIn->isCheckout()]);
+        if (CurrentCustomer::get() instanceof Customer) {
+            return to_route('site.orders.index');
+        }
+
+        return Inertia::render('registration/create', [
+            'isBuying' => $afterSignIn->isCheckout(),
+            'passwordHint' => NewPasswordRules::hint(),
+        ]);
     }
 
     public function store(RegisterAccountRequest $request, RegisterCustomer $register, AfterSignIn $afterSignIn): RedirectResponse

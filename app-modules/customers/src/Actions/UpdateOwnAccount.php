@@ -27,7 +27,6 @@ final readonly class UpdateOwnAccount
     public function __construct(
         private ReplaceContact $replaceContact,
         private SetPrimaryContact $setPrimaryContact,
-        private RetireContact $retireContact,
     ) {}
 
     /**
@@ -50,9 +49,9 @@ final readonly class UpdateOwnAccount
         $current = $customer->mainPhone();
 
         if ($phone === null) {
-            if ($current instanceof CustomerIdentity) {
-                $this->retireContact->handle($current->id);
-            }
+            // All of them, or the next number would show up in the place of the one taken away.
+            $customer->identities()->active()->whereIn('type', [ContactType::Phone, ContactType::Whatsapp])->get()
+                ->each(static fn (CustomerIdentity $contact) => $contact->retire());
 
             return;
         }

@@ -10,6 +10,8 @@ return [
     'saved' => 'Dados salvos',
     'wrong_password' => 'Esta não é a sua senha atual.',
     'password_changed' => 'Senha trocada',
+    'password_hint' => 'Pelo menos :min caracteres.',
+    'password_too_long' => 'Use uma senha mais curta: até :max letras e números. Letra com acento conta como duas.',
     'order_cancelled' => 'Pedido cancelado',
     'order_paid' => 'Este pedido já foi pago',
     'order_paid_body' => 'Ele não foi cancelado. Para desistir, fale com a loja.',

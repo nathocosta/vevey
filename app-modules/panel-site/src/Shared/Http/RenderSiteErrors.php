@@ -9,7 +9,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Route;
 use Inertia\ExceptionResponse;
 use Inertia\Inertia;
+use Throwable;
+use Vevey\PanelSite\Shared\Data\StoreData;
 use Vevey\PanelSite\Shared\Http\Middleware\HandleSiteInertiaRequests;
+use Vevey\PanelSite\Shared\Queries\StoreQuery;
 
 /**
  * What the customer sees when a page of the store fails. A write that fails keeps them on the screen with what they typed;
@@ -18,6 +21,8 @@ use Vevey\PanelSite\Shared\Http\Middleware\HandleSiteInertiaRequests;
 final readonly class RenderSiteErrors
 {
     private const array STATUSES = [403, 404, 419, 429, 500, 503];
+
+    public function __construct(private StoreQuery $store) {}
 
     public function __invoke(ExceptionResponse $response): ExceptionResponse|RedirectResponse|null
     {
@@ -53,8 +58,20 @@ final readonly class RenderSiteErrors
             ->render('errors/show', [
                 'title' => __("panel-site::errors.{$status}.title"),
                 'body' => __("panel-site::errors.{$status}.body"),
+                'store' => $this->store(),
             ])
             ->usingMiddleware(HandleSiteInertiaRequests::class)
             ->withSharedData();
+    }
+
+    private function store(): StoreData
+    {
+        try {
+            return $this->store->get();
+        } catch (Throwable $throwable) {
+            report($throwable);
+
+            return $this->store->withoutMenu();
+        }
     }
 }

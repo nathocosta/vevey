@@ -90,3 +90,22 @@ test('a customer without a password cannot change it', function (): void {
 
     expect(fn () => resolve(ChangePassword::class)->handle(new ChangePasswordData($maria->id, '', 'senha-nova-1')))->toThrow(WrongPassword::class);
 });
+
+test('taking the phone away leaves no other number in its place', function (): void {
+    $maria = Customer::factory()->create();
+    $maria->addContact(ContactType::Whatsapp, '11911111111', ContactSource::Whatsapp);
+    $maria->addContact(ContactType::Phone, '11922222222', ContactSource::Web);
+    $maria->addContact(ContactType::Instagram, 'maria', ContactSource::Web);
+
+    saveAccount($maria, 'Maria', null);
+
+    expect($maria->mainPhone())->toBeNull()
+        ->and($maria->identities()->active()->where('type', ContactType::Instagram)->count())->toBe(1);
+});
+
+test('a deleted customer cannot change the password', function (): void {
+    $maria = Customer::factory()->create(['password' => 'segredo-da-maria']);
+    $maria->delete();
+
+    expect(fn () => resolve(ChangePassword::class)->handle(new ChangePasswordData($maria->id, 'segredo-da-maria', 'senha-nova-1')))->toThrow(CustomerIsDeleted::class);
+});

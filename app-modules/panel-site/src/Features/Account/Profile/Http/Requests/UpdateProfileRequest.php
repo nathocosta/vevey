@@ -20,7 +20,8 @@ final class UpdateProfileRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:' . DomainText::MAX],
-            'phone' => ['nullable', 'string', 'max:30', new ContactRule(ContactType::Phone)],
+            // Blank takes the number away, so a form without the field is refused.
+            'phone' => ['present', 'nullable', 'string', 'max:30', new ContactRule(ContactType::Phone)],
         ];
     }
 

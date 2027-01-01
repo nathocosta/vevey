@@ -30,6 +30,7 @@ final class SiteOrderDetailData extends Data
         public bool $isPickup,
         public ?string $address,
         public ?string $trackingCode,
+        public bool $mayStillBePaid,
         public bool $canCancel,
         public bool $onlyShopCancels,
     ) {}

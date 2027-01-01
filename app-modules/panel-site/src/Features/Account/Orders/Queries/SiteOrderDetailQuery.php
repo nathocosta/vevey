@@ -49,6 +49,7 @@ final readonly class SiteOrderDetailQuery
             isPickup: $order->delivery_method->isPickup(),
             address: $this->address($order),
             trackingCode: $order->tracking_code,
+            mayStillBePaid: $situation->isAwaitingPayment() || $situation->isPaymentLate(),
             canCancel: $order->canBeCancelledByBuyer(),
             onlyShopCancels: $situation->isPaidAndAtTheShop(),
         );

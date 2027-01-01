@@ -16,10 +16,11 @@ final class StoreCategoryData extends Data
         public string $slug,
         public string $name,
         public ?string $group,
+        public ?string $groupSlug,
     ) {}
 
     public static function fromModel(Category $category): self
     {
-        return new self($category->slug, $category->name, $category->parent?->name);
+        return new self($category->slug, $category->name, $category->parent?->name, $category->parent?->slug);
     }
 }

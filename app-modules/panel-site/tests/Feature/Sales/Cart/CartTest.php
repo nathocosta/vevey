@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Vevey\Customers\Models\Customer;
+use Vevey\Orders\Actions\PlaceOrder;
 use Vevey\PanelSite\Shared\Support\Cart;
 use Vevey\PanelSite\Tests\Support\Shelf;
 
@@ -84,4 +85,13 @@ test('what left the catalog after being chosen stays visible, out of the total, 
         ->where('cart.canCheckOut', false));
     actingAs(Customer::factory()->create(), 'customers');
     get(route('site.checkout.create'))->assertRedirect(route('site.cart.show'));
+});
+
+test('adding again never passes what one order takes', function (): void {
+    $product = Shelf::product('Prato', stock: PlaceOrder::MAX_QUANTITY + 50);
+
+    post(route('site.cart.items.store'), ['product_id' => $product->id, 'quantity' => PlaceOrder::MAX_QUANTITY]);
+    post(route('site.cart.items.store'), ['product_id' => $product->id, 'quantity' => 10]);
+
+    expect(resolve(Cart::class)->quantity($product->id))->toBe(PlaceOrder::MAX_QUANTITY);
 });

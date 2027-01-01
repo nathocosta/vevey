@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Vevey\Catalog\Models\Category;
 use Vevey\PanelSite\Tests\Support\Rows;
@@ -91,3 +92,23 @@ test('nothing is suggested for one letter or nothing typed', function (string $s
 
     getJson(route('site.products.suggest', ['search' => $search]))->assertOk()->assertExactJson([]);
 })->with(['', ' ', 'p']);
+
+test('a typo is forgiven inside a category, whatever exists in the others', function (): void {
+    $sweets = Category::factory()->create(['slug' => 'doces', 'is_active' => true, 'parent_id' => null]);
+    Shelf::product('Brigadeiro')->categories()->attach($sweets);
+    Shelf::product('Brigadero de festa');
+
+    get(route('site.products.index', ['filter' => ['search' => 'brigadero', 'category' => 'doces']]))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('page.rows', Rows::have('name', ['Brigadeiro'])));
+})->skip(fn (): bool => DB::getDriverName() !== 'pgsql', 'Postgres only.');
+
+test('text no one can type does not break a page', function (string $address): void {
+    Shelf::product('Balão', ['Cor' => 'Azul']);
+
+    get($address)->assertOk();
+})->with([
+    'search' => ['/produtos?filter[search]=%ff'],
+    'category' => ['/produtos?filter[category]=%ff'],
+    'attributes' => ['/produtos?filter[attributes]=cor:%ff'],
+    'null byte' => ['/produtos?filter[search]=a%00b'],
+    'suggestions' => ['/busca/sugestoes?search=ab%ff'],
+]);

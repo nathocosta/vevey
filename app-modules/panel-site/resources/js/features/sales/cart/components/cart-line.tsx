@@ -12,23 +12,67 @@ type Line = Vevey.PanelSite.Features.Sales.Cart.Data.CartLineData;
 
 const WAIT_MS = 350;
 
-/** The number answers each tap; only the last of a run of taps goes to the server. */
+/**
+ * The number answers each tap; only the last of a run of taps goes to the server. Who leaves the page before that has the
+ * number saved first, and then goes where they were going: the payment never opens with the old quantity.
+ */
 function useLineQuantity(line: Line) {
     const [draft, setDraft] = useState<number | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const unsaved = useRef<number | null>(null);
 
-    useEffect(() => () => clearTimeout(timer.current), []);
+    const save = (then?: () => void) => {
+        const quantity = unsaved.current;
+        clearTimeout(timer.current);
+        unsaved.current = null;
+        router.visit(items.update(line.productId), {
+            data: { quantity },
+            preserveScroll: true,
+            // The answer must not take away a tap made while it was on the way.
+            preserveState: true,
+            onSuccess: then,
+        });
+    };
+
+    useEffect(() => {
+        const stopListening = router.on('before', (event) => {
+            const { visit } = event.detail;
+
+            // Another line may have stopped this visit already; it starts again once that one is saved.
+            if (unsaved.current === null || event.defaultPrevented || visit.prefetch || visit.method === 'patch') {
+                return;
+            }
+
+            event.preventDefault();
+            save(() =>
+                router.visit(visit.url, {
+                    method: visit.method,
+                    data: visit.data,
+                    preserveScroll: visit.preserveScroll,
+                    preserveState: visit.preserveState,
+                }),
+            );
+        });
+        // The number of the server takes over only when nothing is left to save. A save stopped by the next one, of this
+        // line or of another, has not brought it yet.
+        const stopWaiting = router.on('finish', ({ detail: { visit } }) => {
+            if (unsaved.current === null && !visit.async && !visit.interrupted && !visit.cancelled) {
+                setDraft(null);
+            }
+        });
+
+        return () => {
+            stopListening();
+            stopWaiting();
+            clearTimeout(timer.current);
+        };
+    }, []);
 
     const change = (quantity: number) => {
         setDraft(quantity);
+        unsaved.current = quantity;
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
-            router.visit(items.update(line.productId), {
-                data: { quantity },
-                preserveScroll: true,
-                onFinish: () => setDraft(null),
-            });
-        }, WAIT_MS);
+        timer.current = setTimeout(save, WAIT_MS);
     };
 
     return [draft ?? line.quantity, change] as const;

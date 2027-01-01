@@ -6,7 +6,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import passwordRoutes from '@/wayfinder/routes/site/password';
 import profile from '@/wayfinder/routes/site/profile';
 
-export default function EditPassword() {
+export default function EditPassword({ passwordHint }: { passwordHint: string }) {
     const form = useForm({ current_password: '', password: '' });
 
     return (
@@ -45,7 +45,7 @@ export default function EditPassword() {
                         required
                         type="password"
                         autoComplete="new-password"
-                        description="Pelo menos 8 caracteres."
+                        description={passwordHint}
                         value={form.data.password}
                         onValueChange={(value) => form.setData('password', value)}
                         error={form.errors.password}

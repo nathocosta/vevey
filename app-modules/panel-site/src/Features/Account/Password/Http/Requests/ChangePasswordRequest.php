@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Vevey\PanelSite\Features\Account\Password\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 use Vevey\Customers\DTOs\ChangePasswordData;
 use Vevey\PanelSite\Shared\Support\CurrentCustomer;
+use Vevey\PanelSite\Shared\Support\NewPasswordRules;
 
 final class ChangePasswordRequest extends FormRequest
 {
@@ -18,7 +18,7 @@ final class ChangePasswordRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'string', 'max:1024'],
-            'password' => ['required', 'string', 'max:72', Password::min(8)],
+            'password' => NewPasswordRules::all(),
         ];
     }
 

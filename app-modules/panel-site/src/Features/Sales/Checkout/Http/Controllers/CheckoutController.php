@@ -50,13 +50,10 @@ final readonly class CheckoutController
     {
         $orderId = $request->orderId();
 
-        // The first submit got through and emptied the cart, but its answer never reached the screen.
-        if ($orders->has($orderId)) {
-            return to_route('site.orders.show', $orderId);
-        }
-
+        // The first submit got through and emptied the cart, but its answer never reached the screen. With the cart still full
+        // it stopped halfway, maybe before the Pix, and PlaceOrder takes it from there.
         if ($cart->quantities() === []) {
-            return to_route('site.cart.show');
+            return $orders->has($orderId) ? to_route('site.orders.show', $orderId) : to_route('site.cart.show');
         }
 
         try {
@@ -74,8 +71,11 @@ final readonly class CheckoutController
         } catch (NoPaymentProvider $missing) {
             // The order is saved and waits for its charge, so the customer goes to it; the team has to know.
             report($missing);
-        } catch (OrderAlreadyPaid|PaymentWindowClosed) {
-            // The same order again, later: its page tells how it stands.
+        } catch (PaymentWindowClosed) {
+            // The same order again, too late to pay it. The cart stays, to order again.
+            return to_route('site.orders.show', $orderId);
+        } catch (OrderAlreadyPaid) {
+            // The same order again: its page tells how it stands.
         }
 
         $cart->clear();

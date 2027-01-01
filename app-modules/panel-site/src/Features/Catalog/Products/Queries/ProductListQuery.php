@@ -38,9 +38,10 @@ final readonly class ProductListQuery
         /** @var LengthAwarePaginator<int, Product> $products */
         $products = QueryBuilder::for(Product::query()->active()->with(ProductCards::RELATIONS), $request)
             ->allowedFilters(
-                AllowedFilter::callback('search', $this->search(...)),
                 AllowedFilter::callback('category', $this->inCategory(...)),
                 AllowedFilter::callback('attributes', $this->withAttributes(...)),
+                // Last: it looks at what the other filters left (Product::search).
+                AllowedFilter::callback('search', $this->search(...)),
             )
             ->allowedSorts('name', AllowedSort::callback('price', static fn (Builder $query, bool $descending) => $query
                 ->orderByRaw('coalesce(promo_price_cents, price_cents) ' . ($descending ? 'desc' : 'asc'))))

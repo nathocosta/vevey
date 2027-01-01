@@ -11,5 +11,5 @@ Route::middleware(RequireCustomer::class)->group(function (): void {
     Route::get('conta', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('conta', [ProfileController::class, 'update'])->name('profile.update');
     Route::get('conta/senha', [PasswordController::class, 'edit'])->name('password.edit');
-    Route::put('conta/senha', [PasswordController::class, 'update'])->middleware('throttle:10,10,site-password')->name('password.update');
+    Route::put('conta/senha', [PasswordController::class, 'update'])->middleware('throttle:site-password')->name('password.update');
 });

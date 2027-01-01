@@ -33,10 +33,9 @@ final readonly class ProductSearch
     {
         $plain = self::plain($term);
 
-        // Quotes and a minus are the operators of full text: "bolo de chocolate", bolo -morango.
+        // Quotes and a minus are operators: "bolo de chocolate", bolo -morango.
         if (preg_match('/"\S.*"|(^|\s)-\w/u', $term) === 1) {
-            self::orByCode($query, $term, static fn (Builder $match) => $match
-                ->whereRaw("search_vector @@ websearch_to_tsquery('simple', ?)", [$plain]));
+            self::orByCode($query, $term, static fn (Builder $match) => self::withOperators($match, $plain));
 
             return;
         }
@@ -56,6 +55,35 @@ final readonly class ProductSearch
         $query->orderByRaw('word_similarity(?, search_name) desc', [self::plain($term)]);
     }
 
+    /**
+     * What is between quotes is found exactly so, without synonyms. What follows a minus is left out, its synonyms too, but
+     * only as a whole word: "-azul" keeps "azulejo".
+     *
+     * @param  Builder<Product>  $query
+     */
+    private static function withOperators(Builder $query, string $plain): void
+    {
+        preg_match_all('/(?:^|\s)(-?)(?:"([^"]*)"|(\S+))/u', $plain, $parts, PREG_SET_ORDER);
+        $wanted = [];
+
+        foreach ($parts as $part) {
+            $isExcluded = $part[1] === '-';
+            $word = $part[3] ?? null;
+
+            if ($word === null) {
+                $query->whereRaw(($isExcluded ? 'not ' : '') . "search_vector @@ phraseto_tsquery('simple', ?)", [$part[2] ?? '']);
+            } elseif ($isExcluded) {
+                $query->whereNot(static fn (Builder $any) => self::everyWord($any, self::words($word), self::isWord(...)));
+            } else {
+                $wanted[] = $word;
+            }
+        }
+
+        if ($wanted !== []) {
+            self::everyWord($query, self::words(implode(' ', $wanted)), self::contains(...));
+        }
+    }
+
     private static function plain(string $term): string
     {
         return (string) DB::scalar('select catalog_search_text(?)', [$term]);
@@ -67,7 +95,7 @@ final readonly class ProductSearch
     private static function words(string $plain): array
     {
         $words = array_values(array_filter(
-            array_map(static fn (string $word): string => trim($word, '.,;:!?()"\''), preg_split('/\s+/u', $plain) ?: []),
+            array_map(static fn (string $word): string => trim($word, '.,;:!?()"\'-'), preg_split('/\s+/u', $plain) ?: []),
             static fn (string $word): bool => $word !== '',
         ));
         $meaningful = array_values(array_diff($words, self::CONNECTING_WORDS));
@@ -115,9 +143,22 @@ final readonly class ProductSearch
      */
     private static function contains(Builder $query, string $word): void
     {
-        $query
-            ->orWhereRaw('search_name like ?', ['%' . addcslashes($word, '%_\\') . '%'])
-            ->orWhereRaw("search_vector @@ plainto_tsquery('simple', ?)", [$word]);
+        $query->orWhereRaw('search_name like ?', ['%' . addcslashes($word, '%_\\') . '%']);
+        self::isWord($query, $word);
+    }
+
+    /**
+     * The plural in -ns is kept as -m, right for "bombons" and wrong for "minions", so a last m or n is tried as the other.
+     *
+     * @param  Builder<Product>  $query
+     */
+    private static function isWord(Builder $query, string $word): void
+    {
+        $query->orWhereRaw("search_vector @@ plainto_tsquery('simple', ?)", [$word]);
+
+        if (preg_match('/[mn]$/', $word) === 1) {
+            $query->orWhereRaw("search_vector @@ plainto_tsquery('simple', ?)", [mb_substr($word, 0, -1) . (str_ends_with($word, 'm') ? 'n' : 'm')]);
+        }
     }
 
     /**

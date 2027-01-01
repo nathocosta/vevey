@@ -85,3 +85,47 @@ test('a product renamed is found by the new name', function (): void {
 
     expect(namesFor('guirlandas'))->toBe(['Guirlanda'])->and(namesFor('flor de papel'))->toBe([]);
 });
+
+test('plurals in -ães and short words that end in s', function (string $term, array $names): void {
+    foreach (['Pão de mel', 'Faixa dia das mães', 'Estrela prata', 'Trufa', 'Bolo três leites', 'Cilindro de gás', 'Kit super-heróis', 'Vela herói'] as $name) {
+        Product::factory()->create(['name' => $name, 'description' => null]);
+    }
+
+    expect(namesFor($term))->toBe($names);
+})->with([
+    'pães' => ['pães de mel', ['Pão de mel']],
+    'mãe' => ['dia da mãe', ['Faixa dia das mães']],
+    'três' => ['três', ['Bolo três leites']],
+    'gás' => ['gas', ['Cilindro de gás']],
+    'herói' => ['herói', ['Kit super-heróis', 'Vela herói']],
+]);
+
+test('the singular and the plural of party themes find each other', function (string $one, string $other): void {
+    Product::factory()->create(['name' => "Kit {$one}"]);
+    Product::factory()->create(['name' => "Painel {$other}"]);
+
+    $both = ["Kit {$one}", "Painel {$other}"];
+    expect(namesFor($one))->toBe($both)->and(namesFor($other))->toBe($both);
+})->with([
+    ['rei', 'Reis'],
+    ['herói', 'heróis'],
+    ['minion', 'Minions'],
+    ['bombom', 'bombons'],
+    ['pônei', 'pôneis'],
+    ['papai', 'papais'],
+    ['pincel', 'pincéis'],
+    ['anel', 'anéis'],
+    ['girassol', 'girassóis'],
+    ['principal', 'principais'],
+]);
+
+test('synonyms count next to quotes and a minus, but not inside the quotes', function (string $term, array $names): void {
+    expect(namesFor($term))->toBe($names);
+})->with([
+    'wanted' => ['bexiga -azul', ['Balão dourado']],
+    'left out' => ['azul -bexiga', ['Prato descartável azul']],
+    'next to a phrase' => ['bexiga "metalizado azul"', ['Balão metalizado azul']],
+    'inside the quotes' => ['"bexiga azul"', []],
+    'a phrase left out' => ['balao -"metalizado azul"', ['Balão dourado']],
+    'a minus alone' => ['balao - dourado', ['Balão dourado']],
+]);

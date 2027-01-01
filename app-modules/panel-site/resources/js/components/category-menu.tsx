@@ -13,7 +13,7 @@ function groupsOf(categories: Category[]): [string | null, Category[]][] {
     const groups = new Map<string | null, Category[]>();
 
     for (const category of categories) {
-        groups.set(category.group, [...(groups.get(category.group) ?? []), category]);
+        groups.set(category.groupSlug, [...(groups.get(category.groupSlug) ?? []), category]);
     }
 
     return [...groups];
@@ -39,9 +39,15 @@ export function CategoryMenu({ categories }: { categories: Category[] }) {
                     <div className="columns-2 gap-x-4 md:columns-3">
                         {groupsOf(categories).map(([group, inGroup]) => (
                             <section key={group ?? ''} className="mb-4">
-                                {group && (
+                                {group !== null && (
                                     <h2 className="break-after-avoid px-3 pt-1 font-heading text-lg font-extrabold">
-                                        {group}
+                                        <Link
+                                            href={products.index({ query: { 'filter[category]': group } })}
+                                            onClick={close}
+                                            className="underline-offset-4 hover:underline"
+                                        >
+                                            {inGroup[0]?.group}
+                                        </Link>
                                     </h2>
                                 )}
                                 <ul>

@@ -26,13 +26,14 @@ final readonly class ProductListQuery
     {
         $products = QueryBuilder::for(Product::query()->with(['categories', 'media']), $request)
             ->allowedFilters(
-                AllowedFilter::callback('search', $this->search(...)),
                 AllowedFilter::callback('is_active', static fn (Builder $query, mixed $value) => $query->where('is_active', (bool) $value)),
                 AllowedFilter::callback('category', static function (Builder $query, mixed $value): void {
                     $id = TableQuery::text($value);
                     $query->when(Str::isUuid($id), static fn (Builder $query) => $query->whereHas('categories', static fn (Builder $categories) => $categories->whereKey($id)));
                 }),
                 AllowedFilter::trashed(),
+                // Last: it looks at what the other filters left (Product::search).
+                AllowedFilter::callback('search', $this->search(...)),
             )
             ->allowedSorts('name', 'sku', AllowedSort::field('price', 'price_cents'), AllowedSort::field('promo_price', 'promo_price_cents'), 'updated_at')
             ->defaultSort('name')

@@ -45,3 +45,15 @@ test('a visitor signs in first, and a form sent after the session ended comes ba
     post(route('site.login.store'), ['email' => 'maria@example.com', 'password' => 'segredo-da-maria'])->assertRedirect(route('site.password.edit'));
     get(route('site.password.edit'))->assertOk();
 });
+
+test('a form without the phone is refused instead of taking the number away', function (): void {
+    $maria = Customer::factory()->create();
+    $maria->addContact(ContactType::Phone, '11911111111', ContactSource::Web);
+    actingAs($maria, 'customers');
+
+    put(route('site.profile.update'), ['name' => 'Maria'])->assertSessionHasErrors('phone');
+    expect($maria->mainPhone()?->value)->toBe('+5511911111111');
+
+    put(route('site.profile.update'), ['name' => 'Maria', 'phone' => ''])->assertSessionHasNoErrors();
+    expect($maria->mainPhone())->toBeNull();
+});

@@ -6,11 +6,11 @@ namespace Vevey\PanelSite\Features\Account\Registration\Http\Requests;
 
 use App\Support\DomainText;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 use Vevey\Customers\DTOs\RegisterCustomerData;
 use Vevey\Customers\Enums\ContactSource;
 use Vevey\Customers\Enums\ContactType;
 use Vevey\PanelSite\Shared\Support\ContactRule;
+use Vevey\PanelSite\Shared\Support\NewPasswordRules;
 
 final class RegisterAccountRequest extends FormRequest
 {
@@ -22,7 +22,7 @@ final class RegisterAccountRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:' . DomainText::MAX],
             'email' => ['required', 'string', 'max:' . DomainText::MAX, new ContactRule(ContactType::Email)],
-            'password' => ['required', 'string', 'max:72', Password::min(8)],
+            'password' => NewPasswordRules::all(),
         ];
     }
 

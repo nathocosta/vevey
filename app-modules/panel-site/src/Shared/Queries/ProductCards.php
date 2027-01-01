@@ -6,7 +6,10 @@ namespace Vevey\PanelSite\Shared\Queries;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Vevey\Catalog\Models\Product;
+use Vevey\Inventory\Models\StockLevel;
 use Vevey\Inventory\Support\StockAvailability;
 use Vevey\PanelSite\Shared\Data\ProductCardData;
 use Vevey\PanelSite\Shared\Support\PartyColor;
@@ -60,7 +63,7 @@ final readonly class ProductCards
     }
 
     /**
-     * Stock is worked out after the query (ADR 2), so more rows than needed are read to put what is sold out last.
+     * What is in stock, and only when that does not fill the places, what is sold out.
      *
      * @param  callable(Builder<Product>): mixed  $scope
      * @param  list<string>  $except
@@ -68,24 +71,36 @@ final readonly class ProductCards
      */
     private function best(callable $scope, int $limit, array $except): array
     {
-        if ($limit < 1) {
-            return [];
+        $cards = [];
+
+        foreach ([true, false] as $inStock) {
+            $missing = $limit - count($cards);
+
+            if ($missing < 1) {
+                break;
+            }
+
+            $cards = [...$cards, ...$this->from(Product::query()
+                ->active()
+                ->whereKeyNot($except)
+                ->whereIn('id', $this->idsInStock(), not: ! $inStock)
+                ->tap($scope)
+                ->with(self::RELATIONS)
+                ->orderByRaw('promo_price_cents is null')
+                ->orderBy('name')
+                ->orderBy('id')
+                ->limit($missing)
+                ->get())];
         }
 
-        $products = Product::query()
-            ->active()
-            ->whereKeyNot($except)
-            ->tap($scope)
-            ->with(self::RELATIONS)
-            ->orderByRaw('promo_price_cents is null')
-            ->orderBy('name')
-            ->orderBy('id')
-            ->limit($limit * 4)
-            ->get();
+        return $cards;
+    }
 
-        $cards = $this->from($products);
-        usort($cards, static fn (ProductCardData $a, ProductCardData $b): int => $b->isAvailable <=> $a->isAvailable);
-
-        return array_slice($cards, 0, $limit);
+    private function idsInStock(): QueryBuilder
+    {
+        return DB::query()
+            ->fromSub($this->stock->withAvailable(StockLevel::query()), 'levels')
+            ->where('available', '>', 0)
+            ->select('product_id');
     }
 }

@@ -10,6 +10,7 @@ use Vevey\Inventory\Tests\Support\Stock;
 use Vevey\Orders\Models\Order;
 use Vevey\PanelSite\Shared\Support\Cart;
 use Vevey\PanelSite\Tests\Support\Shelf;
+use Vevey\Payments\Models\Payment;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseCount;
@@ -17,6 +18,7 @@ use function Pest\Laravel\assertDatabaseMissing;
 use function Pest\Laravel\from;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
+use function Pest\Laravel\travel;
 
 /**
  * @param  array<string, mixed>  $fields
@@ -154,4 +156,46 @@ test('an empty cart has no checkout', function (): void {
     post(route('site.checkout.store'), siteCheckout())->assertRedirect(route('site.cart.show'));
 
     assertDatabaseCount('orders', 0);
+});
+
+test('the limit of orders is of each customer, not of the address they share', function (): void {
+    foreach (range(1, 12) as $ignored) {
+        actingAs(Customer::factory()->create(), 'customers');
+        post(route('site.checkout.store'), siteCheckout())->assertRedirect(route('site.cart.show'));
+    }
+
+    foreach (range(1, 9) as $ignored) {
+        post(route('site.checkout.store'), siteCheckout())->assertRedirect(route('site.cart.show'));
+    }
+    post(route('site.checkout.store'), siteCheckout())->assertStatus(303);
+});
+
+test('a checkout that stopped before the Pix gets it when sent again, in the same order', function (): void {
+    $product = cartWith();
+    $data = siteCheckout();
+    post(route('site.checkout.store'), $data);
+    // As the first try leaves it when it stops after saving the order: no charge, and the cart still full.
+    Payment::query()->delete();
+    resolve(Cart::class)->put($product->id, 2);
+
+    post(route('site.checkout.store'), $data)->assertRedirect(route('site.orders.show', $data['order_id']));
+
+    assertDatabaseCount('orders', 1);
+    expect(Payment::query()->sole()->order_id)->toBe($data['order_id'])
+        ->and(Stock::availability($product->id)->available)->toBe(8)
+        ->and(resolve(Cart::class)->quantities())->toBe([]);
+});
+
+test('sent again too late, it opens the order, creates no Pix and keeps the cart', function (): void {
+    $product = cartWith();
+    $data = siteCheckout();
+    post(route('site.checkout.store'), $data);
+    Payment::query()->delete();
+    resolve(Cart::class)->put($product->id, 2);
+
+    travel(31)->minutes();
+    post(route('site.checkout.store'), $data)->assertRedirect(route('site.orders.show', $data['order_id']));
+
+    assertDatabaseCount('payments', 0);
+    expect(resolve(Cart::class)->count())->toBe(2);
 });

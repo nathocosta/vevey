@@ -24,7 +24,7 @@ function Amount({ label, cents }: { label: string; cents: number }) {
 }
 
 export default function ShowOrder({ order }: { order: Order }) {
-    const isWaiting = order.pix !== null;
+    const isWaiting = order.mayStillBePaid;
     const { start, stop } = usePoll(ASK_EVERY_MS, { only: ['order'] }, { autoStart: false });
 
     useEffect(() => {

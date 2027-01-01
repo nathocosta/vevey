@@ -58,3 +58,12 @@ test('a sweet on promotion that is not in the grid is the offer, with both price
         ->where('offer.priceCents', 19900)
         ->where('offer.oldPriceCents', 22000));
 });
+
+test('what is in stock shows even behind many that are sold out', function (): void {
+    foreach (range(10, 45) as $number) {
+        Shelf::product("Balão {$number}", ['Cor' => 'Azul'], stock: 0);
+    }
+    Shelf::product('Prato azul', ['Cor' => 'Azul']);
+
+    get(route('site.home'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('products.0.name', 'Prato azul')->where('products.1.isAvailable', false));
+});

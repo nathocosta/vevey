@@ -423,6 +423,7 @@ paidAt: string | null,
 isPickup: boolean,
 address: string | null,
 trackingCode: string | null,
+mayStillBePaid: boolean,
 canCancel: boolean,
 onlyShopCancels: boolean,
 };
@@ -553,6 +554,7 @@ export type StoreCategoryData = {
 slug: string,
 name: string,
 group: string | null,
+groupSlug: string | null,
 };
 export type StoreData = {
 categories: Vevey.PanelSite.Shared.Data.StoreCategoryData[],

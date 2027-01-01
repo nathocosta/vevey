@@ -6,7 +6,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import login from '@/wayfinder/routes/site/login';
 import registration from '@/wayfinder/routes/site/registration';
 
-export default function Registration({ isBuying }: { isBuying: boolean }) {
+export default function Registration({ isBuying, passwordHint }: { isBuying: boolean; passwordHint: string }) {
     const form = useForm({ name: '', email: '', password: '' });
 
     return (
@@ -58,7 +58,7 @@ export default function Registration({ isBuying }: { isBuying: boolean }) {
                         required
                         type="password"
                         autoComplete="new-password"
-                        description="Pelo menos 8 caracteres."
+                        description={passwordHint}
                         value={form.data.password}
                         onValueChange={(password) => form.setData('password', password)}
                         error={form.errors.password}

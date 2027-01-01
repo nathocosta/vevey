@@ -176,7 +176,7 @@ enum OrderSituation: string implements HasDescription, HasLabel, HasTone
             self::AwaitingPayment => 'Pague o Pix para a loja começar a separar.',
             self::PaymentLate => 'O prazo para pagar acabou. Se você já pagou, a confirmação aparece aqui. Se não, faça um pedido novo.',
             self::PaymentRefused => 'Nada foi cobrado. Faça um pedido novo para tentar de novo.',
-            self::UnderReview => 'Seu pagamento chegou depois do prazo e a loja vai resolver este pedido com você.',
+            self::UnderReview => 'Seu pagamento chegou com o pedido já cancelado ou fora do prazo. A loja vai resolver com você.',
             self::Received => 'A loja já recebeu o pedido e vai separar.',
             self::Preparing => 'A loja está separando o que você comprou.',
             self::ReadyForPickup => 'Diga o número do pedido no balcão.',

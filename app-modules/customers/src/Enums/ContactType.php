@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\Customers\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasIcon;
-use Filament\Support\Contracts\HasLabel;
-use Filament\Support\Icons\Heroicon;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 use Vevey\Customers\Exceptions\InvalidContact;
 use Vevey\Customers\Support\ContactNormalizer;
 
 /**
  * The kind of a customer contact (ADR 7). A contact is a channel to reach the customer, never a login credential.
  */
-enum ContactType: string implements HasColor, HasDescription, HasIcon, HasLabel
+enum ContactType: string implements HasDescription, HasLabel, HasTone
 {
     case Phone = 'phone';
     case Email = 'email';
@@ -66,13 +65,13 @@ enum ContactType: string implements HasColor, HasDescription, HasIcon, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Phone => 'gray',
-            self::Email => 'info',
-            self::Whatsapp => 'success',
-            self::Instagram => 'warning',
+            self::Phone => Tone::Neutral,
+            self::Email => Tone::Info,
+            self::Whatsapp => Tone::Success,
+            self::Instagram => Tone::Warning,
         };
     }
 
@@ -83,16 +82,6 @@ enum ContactType: string implements HasColor, HasDescription, HasIcon, HasLabel
             self::Email => 'Endereço de e-mail para contato',
             self::Whatsapp => 'Número usado no WhatsApp',
             self::Instagram => 'Perfil do Instagram',
-        };
-    }
-
-    public function getIcon(): Heroicon
-    {
-        return match ($this) {
-            self::Phone => Heroicon::OutlinedPhone,
-            self::Email => Heroicon::OutlinedEnvelope,
-            self::Whatsapp => Heroicon::OutlinedChatBubbleLeftRight,
-            self::Instagram => Heroicon::OutlinedCamera,
         };
     }
 }

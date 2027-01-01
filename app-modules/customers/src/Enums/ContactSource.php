@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Customers\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * Where a customer contact came from (ADR 7).
  */
-enum ContactSource: string implements HasColor, HasDescription, HasLabel
+enum ContactSource: string implements HasDescription, HasLabel, HasTone
 {
     case Web = 'web';
     case Pos = 'pos';
@@ -55,14 +56,14 @@ enum ContactSource: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Web => 'info',
-            self::Pos => 'warning',
-            self::Whatsapp => 'success',
-            self::Instagram => 'danger',
-            self::Import => 'gray',
+            self::Web => Tone::Info,
+            self::Pos => Tone::Warning,
+            self::Whatsapp => Tone::Success,
+            self::Instagram => Tone::Danger,
+            self::Import => Tone::Neutral,
         };
     }
 

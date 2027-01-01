@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Vevey\Catalog\Models\Product;
 use Vevey\Inventory\Actions\SetReorderPoint;
 use Vevey\Inventory\Events\StockBelowReorderPoint;
+use Vevey\Inventory\Exceptions\ReorderPointIsNegative;
 use Vevey\Inventory\Tests\Support\Stock;
 use Vevey\Shared\Tests\Support\Outbox;
 
@@ -55,5 +56,5 @@ test('a negative reorder point is refused', function (): void {
     $vela = Product::factory()->create()->id;
 
     expect(fn () => resolve(SetReorderPoint::class)->handle($vela, -1))
-        ->toThrow(InvalidArgumentException::class, 'negative');
+        ->toThrow(ReorderPointIsNegative::class);
 });

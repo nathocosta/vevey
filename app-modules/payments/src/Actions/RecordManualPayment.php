@@ -6,12 +6,12 @@ namespace Vevey\Payments\Actions;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 use Vevey\Payments\DTOs\ChargeData;
 use Vevey\Payments\DTOs\RecordManualPaymentData;
 use Vevey\Payments\Enums\PaymentProvider;
 use Vevey\Payments\Enums\PaymentStatus;
 use Vevey\Payments\Events\PaymentConfirmed;
+use Vevey\Payments\Exceptions\AmountIsNotPositive;
 use Vevey\Payments\Exceptions\OrderAlreadyPaid;
 use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Support\OrderPaymentLock;
@@ -27,12 +27,12 @@ final readonly class RecordManualPayment
     public function __construct(private PublishToOutbox $outbox) {}
 
     /**
-     * @throws InvalidArgumentException when the amount is not positive
+     * @throws AmountIsNotPositive
      * @throws OrderAlreadyPaid when the order already has a paid payment (a double click at the counter)
      */
     public function handle(RecordManualPaymentData $data): ChargeData
     {
-        throw_unless($data->amount->isPositive(), InvalidArgumentException::class, 'A payment must be of a positive amount.');
+        throw_unless($data->amount->isPositive(), AmountIsNotPositive::class);
 
         return OrderPaymentLock::whileUnpaid($data->orderId, fn (): ChargeData => DB::transaction(function () use ($data): ChargeData {
             $paidAt = CarbonImmutable::now();

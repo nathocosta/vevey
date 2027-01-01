@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\Inventory\Actions;
 
+use App\Support\DomainText;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Vevey\Inventory\DTOs\CountedStockItemData;
 use Vevey\Inventory\DTOs\CountStockData;
 use Vevey\Inventory\Enums\StockMovementReason;
 use Vevey\Inventory\Enums\StockOperationType;
+use Vevey\Inventory\Exceptions\CountIsNegative;
+use Vevey\Inventory\Exceptions\ProductCountedTwice;
+use Vevey\Inventory\Exceptions\StockOperationIdTaken;
+use Vevey\Inventory\Exceptions\StockOperationIsEmpty;
 use Vevey\Inventory\Models\StockOperation;
 use Vevey\Inventory\Support\StockLedger;
 
@@ -23,7 +28,9 @@ final readonly class CountStock
     public function __construct(private StockLedger $ledger) {}
 
     /**
-     * @throws InvalidArgumentException when there are no items, a product is counted twice, a count is negative or the operation id is invalid or taken by a receipt
+     * @throws StockOperationIsEmpty|CountIsNegative|ProductCountedTwice
+     * @throws StockOperationIdTaken when the id belongs to a receipt
+     * @throws InvalidArgumentException when the operation id is no uuid
      */
     public function handle(CountStockData $data): void
     {
@@ -35,7 +42,7 @@ final readonly class CountStock
 
             $operation = $this->ledger->openOperation($data->operationId, StockOperationType::Count, [
                 'user_id' => $data->userId,
-                'note' => $data->note,
+                'note' => DomainText::optional('note', $data->note),
             ]);
 
             if (! $operation instanceof StockOperation) {
@@ -46,7 +53,7 @@ final readonly class CountStock
                 $difference = $count->countedQuantity - $levels[$productId]->on_hand;
 
                 if ($difference !== 0) {
-                    $this->ledger->record($levels[$productId], $difference, StockMovementReason::Adjustment, $operation->getMorphClass(), $operation->id, $data->userId, $count->note);
+                    $this->ledger->record($levels[$productId], $difference, StockMovementReason::Adjustment, $operation->getMorphClass(), $operation->id, $data->userId, DomainText::optional('note', $count->note));
                 }
             }
         });
@@ -58,13 +65,13 @@ final readonly class CountStock
      */
     private function countsByProduct(array $items): array
     {
-        throw_if($items === [], InvalidArgumentException::class, 'A stock operation needs at least one item.');
+        throw_if($items === [], StockOperationIsEmpty::class);
 
         $counts = [];
         foreach ($items as $item) {
-            throw_if($item->countedQuantity < 0, InvalidArgumentException::class, 'A counted quantity cannot be negative.');
+            throw_if($item->countedQuantity < 0, CountIsNegative::class, $item->productId);
             $productId = StockLedger::normalizeId($item->productId);
-            throw_if(isset($counts[$productId]), InvalidArgumentException::class, 'A product can be counted only once per count.');
+            throw_if(isset($counts[$productId]), ProductCountedTwice::class, $item->productId);
             $counts[$productId] = $item;
         }
 

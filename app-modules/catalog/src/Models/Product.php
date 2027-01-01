@@ -66,6 +66,8 @@ final class Product extends Model implements HasMedia
 
     public const string IMAGES_COLLECTION = 'images';
 
+    public const int MAX_IMAGES = 10;
+
     public const string THUMB_CONVERSION = 'thumb';
 
     /**

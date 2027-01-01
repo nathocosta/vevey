@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Orders\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * Where the order was placed (ADR 5). Set on creation and never changed; every channel goes through the same service.
  */
-enum OrderChannel: string implements HasColor, HasDescription, HasLabel
+enum OrderChannel: string implements HasDescription, HasLabel, HasTone
 {
     case Web = 'web';
     case Pos = 'pos';
@@ -41,12 +42,12 @@ enum OrderChannel: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Web => 'info',
-            self::Pos => 'warning',
-            self::Whatsapp => 'success',
+            self::Web => Tone::Info,
+            self::Pos => Tone::Warning,
+            self::Whatsapp => Tone::Success,
         };
     }
 

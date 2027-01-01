@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Role as BaseRole;
 use Vevey\Permissions\Database\Factories\RoleFactory;
+use Vevey\Permissions\Enums\Roles;
 use Vevey\Permissions\Policies\RolePolicy;
 
 /**
@@ -32,4 +33,12 @@ final class Role extends BaseRole
     use HasFactory;
 
     use HasUuids;
+
+    /**
+     * Whether the role is one of the Roles enum, which the code names.
+     */
+    public function isBuiltIn(): bool
+    {
+        return Roles::tryFrom($this->name) instanceof Roles;
+    }
 }

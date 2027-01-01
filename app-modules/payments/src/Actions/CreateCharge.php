@@ -12,6 +12,7 @@ use Vevey\Payments\Contracts\PaymentGateway;
 use Vevey\Payments\DTOs\ChargeData;
 use Vevey\Payments\DTOs\CreateChargeData;
 use Vevey\Payments\Enums\PaymentStatus;
+use Vevey\Payments\Exceptions\AmountIsNotPositive;
 use Vevey\Payments\Exceptions\NoPaymentProvider;
 use Vevey\Payments\Exceptions\OrderAlreadyPaid;
 use Vevey\Payments\Models\Payment;
@@ -56,7 +57,7 @@ final readonly class CreateCharge
     public function handle(CreateChargeData $data): ChargeData
     {
         throw_unless($data->method->canBeChargedByProvider(), InvalidArgumentException::class, "A provider cannot charge {$data->method->value}.");
-        throw_unless($data->amount->isPositive(), InvalidArgumentException::class, 'A charge must be for a positive amount.');
+        throw_unless($data->amount->isPositive(), AmountIsNotPositive::class);
         throw_if($data->method->isPix() && ! $data->expiresAt instanceof CarbonImmutable, InvalidArgumentException::class, 'A Pix charge must have an expiry.');
         throw_if($data->expiresAt?->isPast() === true, InvalidArgumentException::class, 'A charge must expire in the future.');
 

@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Inventory\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * Why a ledger line exists (ADR 2). Each reason fixes the sign of the quantity; on Postgres a CHECK repeats the rule.
  */
-enum StockMovementReason: string implements HasColor, HasDescription, HasLabel
+enum StockMovementReason: string implements HasDescription, HasLabel, HasTone
 {
     case Purchase = 'purchase';
     case Sale = 'sale';
@@ -60,13 +61,13 @@ enum StockMovementReason: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Purchase => 'success',
-            self::Sale => 'info',
-            self::Return => 'warning',
-            self::Adjustment => 'gray',
+            self::Purchase => Tone::Success,
+            self::Sale => Tone::Info,
+            self::Return => Tone::Warning,
+            self::Adjustment => Tone::Neutral,
         };
     }
 

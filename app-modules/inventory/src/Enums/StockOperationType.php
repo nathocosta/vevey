@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Vevey\Inventory\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * What a stock operation posted from the panel was. A receipt only writes purchases; a count only writes adjustments,
  * and a count where everything matched writes none, so the type is what tells the operation apart.
  */
-enum StockOperationType: string implements HasColor, HasDescription, HasLabel
+enum StockOperationType: string implements HasDescription, HasLabel, HasTone
 {
     case Receipt = 'receipt';
     case Count = 'count';
@@ -35,11 +36,11 @@ enum StockOperationType: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Receipt => 'success',
-            self::Count => 'info',
+            self::Receipt => Tone::Success,
+            self::Count => Tone::Info,
         };
     }
 

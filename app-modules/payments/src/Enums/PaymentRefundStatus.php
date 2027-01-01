@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Vevey\Payments\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * Where one refund stands. A provider may take a while to give the money back, so a refund it accepted stays pending
  * until a query says it succeeded or failed. Only succeeded refunds count against the payment.
  */
-enum PaymentRefundStatus: string implements HasColor, HasDescription, HasLabel
+enum PaymentRefundStatus: string implements HasDescription, HasLabel, HasTone
 {
     case Pending = 'pending';
     case Succeeded = 'succeeded';
@@ -42,12 +43,12 @@ enum PaymentRefundStatus: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Pending => 'warning',
-            self::Succeeded => 'success',
-            self::Failed => 'danger',
+            self::Pending => Tone::Warning,
+            self::Succeeded => Tone::Success,
+            self::Failed => Tone::Danger,
         };
     }
 

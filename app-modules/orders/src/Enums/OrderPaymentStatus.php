@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\Orders\Enums;
 
-use Filament\Support\Colors\Color;
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 use Illuminate\Support\Arr;
 use Vevey\Payments\Enums\PaymentStatus;
 
 /**
  * The payment side of the order status (ADR 4), apart from fulfillment. Each charge has its own status in `payments`.
  */
-enum OrderPaymentStatus: string implements HasColor, HasDescription, HasLabel
+enum OrderPaymentStatus: string implements HasDescription, HasLabel, HasTone
 {
     case Pending = 'pending';
     case Paid = 'paid';
@@ -95,18 +95,15 @@ enum OrderPaymentStatus: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    /**
-     * @return string|array<int, string>
-     */
-    public function getColor(): string|array
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Pending => 'warning',
-            self::Paid => 'success',
-            self::Failed => 'danger',
-            self::PartiallyRefunded => Color::Teal,
-            self::Refunded => 'info',
-            self::Expired => 'gray',
+            self::Pending => Tone::Warning,
+            self::Paid => Tone::Success,
+            self::Failed => Tone::Danger,
+            self::PartiallyRefunded => Tone::Primary,
+            self::Refunded => Tone::Info,
+            self::Expired => Tone::Neutral,
         };
     }
 

@@ -18,6 +18,7 @@ use Vevey\Payments\Enums\PaymentProvider;
 use Vevey\Payments\Enums\PaymentRefundStatus;
 use Vevey\Payments\Enums\PaymentStatus;
 use Vevey\Payments\Events\PaymentRefunded;
+use Vevey\Payments\Exceptions\AmountIsNotPositive;
 use Vevey\Payments\Exceptions\GatewayMismatch;
 use Vevey\Payments\Exceptions\PaymentNotRefundable;
 use Vevey\Payments\Exceptions\RefundRefused;
@@ -58,6 +59,12 @@ test('a partial refund, then the rest, leaves the payment partially and then ful
         && $event->totalRefunded->isEqualTo(brl(3000)) && ! $event->isFullyRefunded && $event->orderId === $order);
     Outbox::assertPublished(PaymentRefunded::class, fn (PaymentRefunded $event): bool => $event->amount->isEqualTo(brl(7000))
         && $event->totalRefunded->isEqualTo(brl(10000)) && $event->isFullyRefunded);
+});
+
+test('a refund of nothing is refused', function (): void {
+    $payment = Payment::factory()->create(['order_id' => Order::factory()->create()->id]);
+
+    expect(fn (): RefundData => refund($payment->id, 0))->toThrow(AmountIsNotPositive::class);
 });
 
 test('more than is left to refund, or a payment never paid, is refused and nothing is written', function (Closure $makePayment, int $cents): void {

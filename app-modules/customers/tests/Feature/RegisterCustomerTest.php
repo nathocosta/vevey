@@ -11,6 +11,7 @@ use Vevey\Customers\Enums\ContactSource;
 use Vevey\Customers\Enums\ContactType;
 use Vevey\Customers\Exceptions\ContactAlreadyInUse;
 use Vevey\Customers\Exceptions\CustomerAlreadyRegistered;
+use Vevey\Customers\Exceptions\LoginNeedsEmail;
 use Vevey\Customers\Models\Customer;
 use Vevey\Customers\Models\CustomerIdentity;
 
@@ -90,7 +91,7 @@ test('a retired number can be registered for someone else', function (): void {
 
 test('a password without a login email is refused: a store login needs both', function (): void {
     expect(fn () => resolve(RegisterCustomer::class)->handle(new RegisterCustomerData(name: 'Ana', source: ContactSource::Web, password: 'password')))
-        ->toThrow(InvalidArgumentException::class)
+        ->toThrow(LoginNeedsEmail::class)
         ->and(Customer::query()->count())->toBe(0);
 });
 

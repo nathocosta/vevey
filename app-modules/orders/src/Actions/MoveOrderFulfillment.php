@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vevey\Orders\Actions;
 
+use App\Support\DomainText;
 use Illuminate\Support\Facades\DB;
 use Vevey\Orders\DTOs\OrderData;
 use Vevey\Orders\Enums\FulfillmentStatus;
@@ -37,7 +38,7 @@ final class MoveOrderFulfillment
 
             if ($to->isShipped()) {
                 $order->shipped_at = now();
-                $order->tracking_code = $trackingCode;
+                $order->tracking_code = DomainText::optional('tracking_code', $trackingCode);
             }
 
             if ($to->isDelivered()) {

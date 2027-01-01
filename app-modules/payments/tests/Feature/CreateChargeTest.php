@@ -19,6 +19,7 @@ use Vevey\Payments\Enums\ProviderChargeStatus;
 use Vevey\Payments\Events\PaymentConfirmed;
 use Vevey\Payments\Events\PaymentExpired;
 use Vevey\Payments\Events\PaymentFailed;
+use Vevey\Payments\Exceptions\AmountIsNotPositive;
 use Vevey\Payments\Exceptions\ChargeRefused;
 use Vevey\Payments\Exceptions\OrderAlreadyPaid;
 use Vevey\Payments\Gateways\FakePaymentGateway;
@@ -62,14 +63,14 @@ test('an order can have many charges, as when a Pix expires and another is gener
     expect(Payment::query()->where('order_id', $order)->count())->toBe(2);
 });
 
-test('a provider cannot charge cash or debit card, a zero amount or an expiry in the past', function (CreateChargeData $data): void {
-    expect(fn () => resolve(CreateCharge::class)->handle($data))->toThrow(InvalidArgumentException::class);
+test('a provider cannot charge cash or debit card, a zero amount or an expiry in the past', function (CreateChargeData $data, string $refusal = InvalidArgumentException::class): void {
+    expect(fn () => resolve(CreateCharge::class)->handle($data))->toThrow($refusal);
 
     assertDatabaseCount('payments', 0);
 })->with([
     'cash' => fn (): CreateChargeData => new CreateChargeData(Order::factory()->create()->id, brl(1000), PaymentMethod::Cash),
     'debit card, only at the counter' => fn (): CreateChargeData => new CreateChargeData(Order::factory()->create()->id, brl(1000), PaymentMethod::DebitCard),
-    'zero' => fn (): CreateChargeData => new CreateChargeData(Order::factory()->create()->id, brl(0), PaymentMethod::Pix),
+    'zero' => [fn (): CreateChargeData => new CreateChargeData(Order::factory()->create()->id, brl(0), PaymentMethod::Pix), AmountIsNotPositive::class],
     'expired' => fn (): CreateChargeData => new CreateChargeData(Order::factory()->create()->id, brl(1000), PaymentMethod::Pix, CarbonImmutable::now()->subMinute()),
     'pix without expiry' => fn (): CreateChargeData => new CreateChargeData(Order::factory()->create()->id, brl(1000), PaymentMethod::Pix),
 ]);

@@ -13,6 +13,9 @@ use Vevey\Inventory\DTOs\ReceiveStockData;
 use Vevey\Inventory\DTOs\StockItemData;
 use Vevey\Inventory\Enums\StockMovementReason;
 use Vevey\Inventory\Enums\StockOperationType;
+use Vevey\Inventory\Exceptions\StockOperationIdTaken;
+use Vevey\Inventory\Exceptions\StockOperationIsEmpty;
+use Vevey\Inventory\Exceptions\StockQuantityIsNotPositive;
 use Vevey\Inventory\Models\StockMovement;
 use Vevey\Inventory\Models\StockOperation;
 use Vevey\Inventory\Tests\Support\Stock;
@@ -109,7 +112,7 @@ test('a receipt is refused and records nothing when a quantity is not positive',
             new StockItemData(productId: $brigadeiro, quantity: 20),
             new StockItemData(productId: $vela, quantity: $quantity),
         ],
-    )))->toThrow(InvalidArgumentException::class, 'positive');
+    )))->toThrow(StockQuantityIsNotPositive::class);
 
     assertDatabaseCount('stock_operations', 0);
     assertDatabaseCount('stock_movements', 0);
@@ -121,7 +124,7 @@ test('a receipt without items is refused', function (): void {
         operationId: (string) Str::uuid7(),
         userId: null,
         items: [],
-    )))->toThrow(InvalidArgumentException::class, 'at least one item');
+    )))->toThrow(StockOperationIsEmpty::class);
 
     assertDatabaseCount('stock_operations', 0);
 });
@@ -132,7 +135,7 @@ test('a receipt with the operation id of a count is refused', function (): void 
     resolve(CountStock::class)->handle(new CountStockData($count, null, [new CountedStockItemData($brigadeiro, 5)]));
 
     expect(fn () => resolve(ReceiveStock::class)->handle(new ReceiveStockData($count, null, [new StockItemData($brigadeiro, 20)])))
-        ->toThrow(InvalidArgumentException::class, 'already a count');
+        ->toThrow(StockOperationIdTaken::class);
 
     expect(Stock::level($brigadeiro)->on_hand)->toBe(5);
 });

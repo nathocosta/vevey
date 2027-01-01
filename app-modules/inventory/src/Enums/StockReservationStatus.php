@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Inventory\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * Life of a reservation (ADR 2): active until the payment (fulfilled) or the cancellation or expiry (released).
  */
-enum StockReservationStatus: string implements HasColor, HasDescription, HasLabel
+enum StockReservationStatus: string implements HasDescription, HasLabel, HasTone
 {
     case Active = 'active';
     case Fulfilled = 'fulfilled';
@@ -41,12 +42,12 @@ enum StockReservationStatus: string implements HasColor, HasDescription, HasLabe
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Active => 'warning',
-            self::Fulfilled => 'success',
-            self::Released => 'gray',
+            self::Active => Tone::Warning,
+            self::Fulfilled => Tone::Success,
+            self::Released => Tone::Neutral,
         };
     }
 

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Vevey\Customers\Actions;
 
+use App\Exceptions\TextIsBlank;
+use App\Exceptions\TextIsTooLong;
+use App\Support\DomainText;
 use Illuminate\Support\Facades\DB;
 use Vevey\Customers\DTOs\AddressData;
 use Vevey\Customers\DTOs\SaveAddressData;
@@ -20,7 +23,7 @@ use Vevey\Customers\Models\CustomerAddress;
 final class SaveAddress
 {
     /**
-     * @throws InvalidAddress|CustomerIsDeleted
+     * @throws InvalidAddress|CustomerIsDeleted|TextIsBlank|TextIsTooLong
      */
     public function handle(SaveAddressData $data): AddressData
     {
@@ -39,13 +42,13 @@ final class SaveAddress
             }
 
             $address->fill([
-                'label' => $data->label,
+                'label' => DomainText::optional('label', $data->label),
                 'zip_code' => $data->zipCode,
-                'street' => $data->street,
-                'number' => $data->number,
-                'complement' => $data->complement,
-                'district' => $data->district,
-                'city' => $data->city,
+                'street' => DomainText::required('street', $data->street),
+                'number' => DomainText::required('number', $data->number),
+                'complement' => DomainText::optional('complement', $data->complement),
+                'district' => DomainText::required('district', $data->district),
+                'city' => DomainText::required('city', $data->city),
                 'state' => $data->state,
                 'is_default' => $makeDefault,
             ])->save();

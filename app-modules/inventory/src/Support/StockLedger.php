@@ -14,6 +14,9 @@ use Vevey\Inventory\Enums\StockOperationType;
 use Vevey\Inventory\Enums\StockReservationStatus;
 use Vevey\Inventory\Events\StockBelowReorderPoint;
 use Vevey\Inventory\Events\StockWentNegative;
+use Vevey\Inventory\Exceptions\StockOperationIdTaken;
+use Vevey\Inventory\Exceptions\StockOperationIsEmpty;
+use Vevey\Inventory\Exceptions\StockQuantityIsNotPositive;
 use Vevey\Inventory\Models\StockLevel;
 use Vevey\Inventory\Models\StockMovement;
 use Vevey\Inventory\Models\StockOperation;
@@ -41,15 +44,15 @@ final class StockLedger
      * @param  list<StockItemData>  $items
      * @return array<string, int>
      *
-     * @throws InvalidArgumentException when there are no items or a quantity is not positive
+     * @throws StockOperationIsEmpty|StockQuantityIsNotPositive
      */
     public function quantitiesByProduct(array $items): array
     {
-        throw_if($items === [], InvalidArgumentException::class, 'A stock operation needs at least one item.');
+        throw_if($items === [], StockOperationIsEmpty::class);
 
         $quantities = [];
         foreach ($items as $item) {
-            throw_if($item->quantity <= 0, InvalidArgumentException::class, 'Stock quantities must be positive.');
+            throw_if($item->quantity <= 0, StockQuantityIsNotPositive::class, $item->productId);
             $productId = self::normalizeId($item->productId);
             $quantities[$productId] = ($quantities[$productId] ?? 0) + $item->quantity;
         }
@@ -206,7 +209,8 @@ final class StockLedger
      *
      * @param  array{document?: string|null, user_id: string|null, note: string|null}  $attributes
      *
-     * @throws InvalidArgumentException when the id is not a uuid or already belongs to an operation of another type
+     * @throws StockOperationIdTaken when the id belongs to an operation of another type
+     * @throws InvalidArgumentException when the id is not a uuid
      */
     public function openOperation(string $operationId, StockOperationType $type, array $attributes): ?StockOperation
     {
@@ -214,7 +218,7 @@ final class StockLedger
 
         $existing = StockOperation::query()->find($operationId);
         if ($existing !== null) {
-            throw_if($existing->type !== $type, InvalidArgumentException::class, "Stock operation {$operationId} is already a {$existing->type->value}.");
+            throw_if($existing->type !== $type, StockOperationIdTaken::class, $operationId);
 
             return null;
         }

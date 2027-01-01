@@ -1,6 +1,7 @@
 import { SelectField, TextField } from '@/components/form-fields';
 import { PageHeader } from '@/components/page-header';
 import { SubmitButton } from '@/components/submit-button';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FieldError, FieldGroup } from '@/components/ui/field';
@@ -9,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { Option } from '@/lib/page';
 import { uuid7 } from '@/lib/uuid';
 import { contactTyping } from '@admin/features/customers/customers/components/contact-input';
+import { newCustomerTour } from '@admin/features/customers/customers/tour';
 import { useForm } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import customers from '@/wayfinder/routes/admin/customers';
@@ -17,6 +19,7 @@ type Contact = { rowId: string; type: string; value: string };
 type Props = { contactTypes: Option[]; contactSources: Option[] };
 
 export default function CustomerCreate({ contactTypes, contactSources }: Props) {
+    useTour(newCustomerTour);
     const newContact = (): Contact => ({ rowId: uuid7(), type: contactTypes[0]?.value ?? '', value: '' });
     const form = useForm<{ name: string; cpf: string; email: string; source: string; contacts: Contact[] }>(() => ({
         name: '',
@@ -53,7 +56,7 @@ export default function CustomerCreate({ contactTypes, contactSources }: Props) 
                     form.submit(customers.store());
                 }}
             >
-                <Card>
+                <Card data-tour="customer-data">
                     <CardHeader>
                         <CardTitle>Dados do cliente</CardTitle>
                     </CardHeader>
@@ -98,7 +101,7 @@ export default function CustomerCreate({ contactTypes, contactSources }: Props) 
                         </FieldGroup>
                     </CardContent>
                 </Card>
-                <Card>
+                <Card data-tour="customer-contacts">
                     <CardHeader>
                         <CardTitle>Contatos</CardTitle>
                         <CardDescription>O primeiro de cada tipo vira o principal.</CardDescription>
@@ -167,7 +170,7 @@ export default function CustomerCreate({ contactTypes, contactSources }: Props) 
                     </CardContent>
                 </Card>
                 <div className="flex justify-end">
-                    <SubmitButton size="lg" processing={form.processing}>
+                    <SubmitButton data-tour="save" size="lg" processing={form.processing}>
                         Criar cliente
                     </SubmitButton>
                 </div>

@@ -1,12 +1,14 @@
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormDialog } from '@/components/form-dialog';
 import { PageHeader } from '@/components/page-header';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDialogSubject } from '@/hooks/use-dialog-subject';
 import { formatNumber } from '@/lib/format';
 import { ActiveBadge } from '@admin/components/active-badge';
 import { CategoryForm } from '@admin/features/catalog/categories/components/category-form';
+import { categoriesTour } from '@admin/features/catalog/categories/tour';
 import { router } from '@inertiajs/react';
 import { cn } from 'cn';
 import { ArrowDown, ArrowUp, CornerDownRight, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -41,6 +43,7 @@ function moved(categories: Category[], category: Category, step: -1 | 1): string
 }
 
 export default function CategoriesIndex({ categories, can }: Props) {
+    useTour(categoriesTour);
     const form = useDialogSubject<Category | undefined>();
     const deletion = useDialogSubject<Category>();
     const [isMoving, setIsMoving] = useState(false);
@@ -71,11 +74,15 @@ export default function CategoriesIndex({ categories, can }: Props) {
                     )
                 }
             />
-            <div className="overflow-hidden rounded-xl border bg-card">
+            <div data-tour="table" className="overflow-hidden rounded-xl border bg-card">
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                            {can.reorder && <TableHead className="w-20 pl-3">Ordem</TableHead>}
+                            {can.reorder && (
+                                <TableHead data-tour="category-order" className="w-20 pl-3">
+                                    Ordem
+                                </TableHead>
+                            )}
                             <TableHead>Nome</TableHead>
                             <TableHead className="text-right">Produtos</TableHead>
                             <TableHead>Situação</TableHead>

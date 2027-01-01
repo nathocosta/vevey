@@ -52,7 +52,7 @@ export function ProductImages({ productId, images, max }: { productId: string; i
     };
 
     return (
-        <Card>
+        <Card data-tour="product-images">
             <CardHeader>
                 <CardTitle>Imagens</CardTitle>
                 <CardDescription>

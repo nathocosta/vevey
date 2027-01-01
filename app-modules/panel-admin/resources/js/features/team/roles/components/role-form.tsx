@@ -32,7 +32,7 @@ export function RoleForm({ role, groups, route }: Props) {
                 form.submit(route, { preserveScroll: role ? true : 'errors', onSuccess: () => form.setDefaults() });
             }}
         >
-            <Card>
+            <Card data-tour="role-name">
                 <CardContent>
                     {role?.isBuiltIn ? (
                         <DescriptionItem label="Nome">
@@ -57,8 +57,8 @@ export function RoleForm({ role, groups, route }: Props) {
                 </CardContent>
             </Card>
             {permissionsError && <FieldError>{permissionsError}</FieldError>}
-            {groups.map((group) => (
-                <Card key={group.label}>
+            {groups.map((group, index) => (
+                <Card key={group.label} data-tour={index === 0 ? 'role-permissions' : undefined}>
                     <CardHeader>
                         <CardTitle>{group.label}</CardTitle>
                     </CardHeader>
@@ -98,7 +98,10 @@ export function RoleForm({ role, groups, route }: Props) {
                     </CardContent>
                 </Card>
             ))}
-            <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-4 border-t bg-background px-4 py-3 md:-mx-6 md:px-6">
+            <div
+                data-tour="save"
+                className="sticky bottom-0 -mx-4 flex items-center justify-between gap-4 border-t bg-background px-4 py-3 md:-mx-6 md:px-6"
+            >
                 <span className="text-sm text-muted-foreground tabular-nums">
                     {chosen.size === 1 ? '1 permissão' : `${chosen.size} permissões`}
                 </span>

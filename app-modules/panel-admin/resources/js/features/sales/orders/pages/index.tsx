@@ -3,10 +3,12 @@ import { DataTable } from '@/components/data-table';
 import { PageHeader } from '@/components/page-header';
 import { FilterSelect, FilterToggle } from '@/components/table-filters';
 import { OptionBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { useTableQuery } from '@/hooks/use-table-query';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import type { Option, Page } from '@/lib/page';
+import { ordersTour } from '@admin/features/sales/orders/tour';
 import { Link } from '@inertiajs/react';
 import { Calculator } from 'lucide-react';
 import orders from '@/wayfinder/routes/admin/orders';
@@ -83,6 +85,7 @@ export default function OrdersIndex({
     deliveryMethods,
     canSell,
 }: Props) {
+    useTour(ordersTour);
     const table = useTableQuery('-created_at');
 
     return (

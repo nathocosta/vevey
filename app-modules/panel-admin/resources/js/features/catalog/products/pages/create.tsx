@@ -1,6 +1,8 @@
 import { PageHeader } from '@/components/page-header';
+import { useTour } from '@/components/tour';
 import type { Option } from '@/lib/page';
 import { ProductForm } from '@admin/features/catalog/products/components/product-form';
+import { newProductTour } from '@admin/features/catalog/products/tour';
 import products from '@/wayfinder/routes/admin/products';
 
 export default function ProductCreate({
@@ -10,6 +12,7 @@ export default function ProductCreate({
     categories: Option[];
     attributeValues: Option[];
 }) {
+    useTour(newProductTour);
     return (
         <>
             <PageHeader

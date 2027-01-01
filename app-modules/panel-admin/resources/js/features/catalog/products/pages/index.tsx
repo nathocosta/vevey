@@ -4,6 +4,7 @@ import { FormDialog } from '@/components/form-dialog';
 import { PageHeader } from '@/components/page-header';
 import { FilterSelect } from '@/components/table-filters';
 import { ToneBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -17,6 +18,7 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 import type { Option, Page } from '@/lib/page';
 import { ActiveBadge } from '@admin/components/active-badge';
 import { DuplicateProductForm } from '@admin/features/catalog/products/components/duplicate-product-form';
+import { productsTour } from '@admin/features/catalog/products/tour';
 import { TRASH_FILTER } from '@admin/lib/trash-filter';
 import { Link } from '@inertiajs/react';
 import { ArchiveRestore, CopyPlus, Ellipsis, ImageOff, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -44,6 +46,7 @@ type Confirmation = { ids: string[]; restore: boolean; name: string | null };
 const column = columnsFor<Row>();
 
 export default function ProductsIndex({ page, categories, can }: Props) {
+    useTour(productsTour);
     const table = useTableQuery('name');
     const duplication = useDialogSubject<Row>();
     const confirmation = useDialogSubject<Confirmation>();

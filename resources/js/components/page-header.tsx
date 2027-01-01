@@ -28,7 +28,11 @@ export function PageHeader({ title, description, back, actions }: PageHeaderProp
                 <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
                 {description && <div className="text-sm text-muted-foreground">{description}</div>}
             </div>
-            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+            {actions && (
+                <div data-tour="page-actions" className="flex flex-wrap items-center gap-2">
+                    {actions}
+                </div>
+            )}
         </header>
     );
 }

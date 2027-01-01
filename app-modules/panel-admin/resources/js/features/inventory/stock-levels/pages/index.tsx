@@ -3,6 +3,7 @@ import { FormDialog } from '@/components/form-dialog';
 import { PageHeader } from '@/components/page-header';
 import { FilterToggle } from '@/components/table-filters';
 import { ToneBadge } from '@/components/tone-badge';
+import { useTour } from '@/components/tour';
 import { Button } from '@/components/ui/button';
 import { useDialogSubject } from '@/hooks/use-dialog-subject';
 import { useTableQuery } from '@/hooks/use-table-query';
@@ -10,6 +11,7 @@ import { formatNumber } from '@/lib/format';
 import type { Page } from '@/lib/page';
 import { ReorderPointForm } from '@admin/features/inventory/stock-levels/components/reorder-point-form';
 import { StockOperationForm } from '@admin/features/inventory/stock-levels/components/stock-operation-form';
+import { stockLevelsTour } from '@admin/features/inventory/stock-levels/tour';
 import { Link } from '@inertiajs/react';
 import { BellPlus, ClipboardCheck, History, PackagePlus } from 'lucide-react';
 import stockMovements from '@/wayfinder/routes/admin/stock-movements';
@@ -21,6 +23,7 @@ const column = columnsFor<Row>();
 const NUMBER = { className: 'text-right tabular-nums' };
 
 export default function StockLevelsIndex({ page, can }: Props) {
+    useTour(stockLevelsTour);
     const table = useTableQuery('available');
     const operation = useDialogSubject<'receipt' | 'count'>();
     const reorderPoint = useDialogSubject<Row>();

@@ -1,5 +1,7 @@
 import { PageHeader } from '@/components/page-header';
+import { useTour } from '@/components/tour';
 import { RoleForm } from '@admin/features/team/roles/components/role-form';
+import { editRoleTour } from '@admin/features/team/roles/tour';
 import roles from '@/wayfinder/routes/admin/roles';
 
 type Props = {
@@ -8,6 +10,7 @@ type Props = {
 };
 
 export default function RoleEdit({ role, groups }: Props) {
+    useTour(editRoleTour);
     return (
         <>
             <PageHeader title={role.label} back={{ href: roles.index.url(), label: 'Papéis e permissões' }} />

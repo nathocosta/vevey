@@ -18,7 +18,7 @@ use Vevey\Catalog\Models\Product;
 use Vevey\PanelAdmin\Features\Catalog\Products\Data\ProductRowData;
 
 /**
- * The search box goes through Product::search() (full text on name and description, exact SKU and barcode).
+ * The search box goes through Product::search() (ADR 9: name and description in any form, exact SKU and barcode).
  */
 final readonly class ProductListQuery
 {

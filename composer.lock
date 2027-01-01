@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d0de4893b16abc48f295140b5e6a5b14",
+    "content-hash": "ce51c9a1ac1ce000b26a8133291e3539",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -9348,6 +9348,38 @@
                     "Vevey\\PanelAdmin\\Tests\\": "tests/",
                     "Vevey\\PanelAdmin\\Database\\Factories\\": "database/factories/",
                     "Vevey\\PanelAdmin\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "vevey/panel-site",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/panel-site",
+                "reference": "1c10266eea8b918fb081d5ca4a9b06b769940ca4"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Vevey\\PanelSite\\Providers\\PanelSiteServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Vevey\\PanelSite\\": "src/",
+                    "Vevey\\PanelSite\\Tests\\": "tests/",
+                    "Vevey\\PanelSite\\Database\\Factories\\": "database/factories/",
+                    "Vevey\\PanelSite\\Database\\Seeders\\": "database/seeders/"
                 }
             },
             "license": [

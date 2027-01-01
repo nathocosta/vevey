@@ -16,7 +16,8 @@
         "types": ["vite/client"],
         "paths": {
             "@/*": ["./resources/js/*"],
-            "@admin/*": ["./app-modules/panel-admin/resources/js/*"]
+            "@admin/*": ["./app-modules/panel-admin/resources/js/*"],
+            "@site/*": ["./app-modules/panel-site/resources/js/*"]
         }
     },
     "include": ["resources/js/**/*", "app-modules/*/resources/js/**/*"],

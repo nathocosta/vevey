@@ -12,15 +12,16 @@ arch('no screen is written in Livewire or Filament')
     ->not->toBeUsed();
 
 /*
- * Access is checked by the form request of each endpoint. A controller method without one would be open to all the staff.
+ * Access is checked by the form request of each endpoint. A controller method without one would be open to all the
+ * staff, or in the store to anyone.
  */
-test('every endpoint of the panel receives its own form request', function (): void {
+test('every endpoint of the panel receives its own form request', function (string $panel, int $atLeast): void {
     $withoutRequest = [];
     $usedBy = [];
 
     foreach (Router::getRoutes()->getRoutes() as $route) {
         /** @var Route $route */
-        if (! Str::startsWith((string) $route->getName(), 'admin.') || ! is_string($route->getAction('uses'))) {
+        if (! Str::startsWith((string) $route->getName(), $panel) || ! is_string($route->getAction('uses'))) {
             continue;
         }
 
@@ -46,6 +47,9 @@ test('every endpoint of the panel receives its own form request', function (): v
 
     expect($withoutRequest)->toBe([])
         ->and(array_filter($usedBy, fn (array $endpoints): bool => count($endpoints) > 1))->toBe([])
-        ->and(count($usedBy))->toBeGreaterThan(40)
+        ->and(count($usedBy))->toBeGreaterThanOrEqual($atLeast)
         ->and(array_filter(array_keys($usedBy), fn (string $request): bool => ! new ReflectionClass($request)->isFinal()))->toBe([]);
-});
+})->with([
+    'staff panel' => ['admin.', 41],
+    'store' => ['site.', 21],
+]);

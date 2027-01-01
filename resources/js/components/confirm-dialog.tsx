@@ -18,6 +18,7 @@ type ConfirmDialogProps = {
     title: string;
     description?: ReactNode;
     confirmLabel: string;
+    cancelLabel?: string;
     destructive?: boolean;
     /** The write to send; the dialog closes when it ends. */
     action: { url: string; method: 'get' | 'post' | 'put' | 'patch' | 'delete' | 'head' | 'options' } | null;
@@ -32,6 +33,7 @@ export function ConfirmDialog({
     title,
     description,
     confirmLabel,
+    cancelLabel = 'Cancelar',
     destructive,
     action,
     data,
@@ -68,7 +70,7 @@ export function ConfirmDialog({
                 </AlertDialogHeader>
                 {children}
                 <AlertDialogFooter>
-                    <AlertDialogCancel disabled={processing}>Cancelar</AlertDialogCancel>
+                    <AlertDialogCancel disabled={processing}>{cancelLabel}</AlertDialogCancel>
                     <SubmitButton
                         type="button"
                         variant={destructive ? 'destructive' : 'default'}

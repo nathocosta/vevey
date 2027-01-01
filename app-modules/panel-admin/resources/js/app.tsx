@@ -2,7 +2,7 @@ import { FlashToaster } from '@/components/flash-toaster';
 import { ThemeProvider } from '@/components/theme-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { flushPrefetchAfterWrites } from '@/lib/prefetch';
-import { findPage } from '@admin/lib/find-page';
+import { findPage } from '@/lib/find-page';
 import { createInertiaApp } from '@inertiajs/react';
 import type { ResolvedComponent } from '@inertiajs/react';
 import type { ReactNode } from 'react';

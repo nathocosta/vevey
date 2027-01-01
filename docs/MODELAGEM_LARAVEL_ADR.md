@@ -454,7 +454,11 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
   status. O caminho é `pending → preparing → ready → shipped → delivered`, com retirada indo de `ready` para `delivered`, um
   passo por vez e sem volta. Só anda o pedido pago e com o estoque baixado; o que já foi enviado pode ser marcado como
   entregue mesmo se estornado no caminho. Permissão: `update_orders` (Admin, Atendente e Logística). Cancelar não é um
-  desses passos: de quais estados uma pessoa pode cancelar fica para a issue #12.
+  desses passos: quem da equipe cancela, e de quais estados, fica para a issue #12.
+- **O cliente cancela o próprio pedido enquanto não pagou** (implementado em 2027-01-01): `CancelOrderForBuyer` pede o
+  cancelamento das cobranças ao provedor antes de cancelar; se ele disser pago, recusa com `CancellationRefused`. Sem
+  resposta, cancela mesmo assim, como no Pix vencido. Solta a reserva e grava o histórico. Pedido pago não é cancelado pela
+  loja online: é estorno, que só o Admin faz (ADR 1).
 - **Pix vencido cancela o pedido** (decidido e implementado em 2027-01-01): `orders:cancel-unpaid`, a cada minuto, cancela o
   pedido não pago 10 minutos depois de o Pix vencer (40 da criação), a folga para o aviso atrasado do provedor. Antes de
   cancelar, `CancelUnpaidOrder` consulta o provedor uma última vez; se ele disser pago, não cancela. Sem resposta, cancela
@@ -476,7 +480,9 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
     cliente viu (`expectedTotal`). Se não for o atual, para mais ou para menos, o pedido é recusado (`PriceChanged`, com o
     novo total) e o cliente confirma de novo. No balcão vale o preço atual.
 - `orders.customer_id` **nullable**; pedido guarda snapshot do cliente (`customer_name`, `customer_email`,
-  `customer_phone`). Visitante e WhatsApp não geram conta fake.
+  `customer_phone`). Balcão e WhatsApp podem vender sem cliente e não geram conta fake.
+- **No site só compra quem entrou na conta** (decidido e implementado em 2027-01-01): `PlaceOrder` recusa pedido do site sem
+  `customer_id` (`CustomerAccountRequired`). Ver a loja e montar a sacola seguem abertos a todos.
 - Endereço de entrega é snapshot no pedido (`shipping_*`); `pickup` não tem endereço.
 - `order_status_histories` gravada pela aplicação (não por trigger), na transação da mudança: qual dos dois status, de, para e
   quem fez (vazio quando foi o cliente ou um aviso de pagamento).
@@ -553,12 +559,12 @@ join products p on p.id = avp.product_id and p.is_active
 group by a.name, av.value order by 1, 2;
 ```
 
-**Busca por texto é outra ferramenta.** Coluna gerada `products.search_vector` (`tsvector` em português de nome e
+**Busca por texto é outra ferramenta.** (Os detalhes deste parágrafo foram substituídos pela ADR 9 em 2027-01-01.) Coluna gerada `products.search_vector` (`tsvector` em português de nome e
 descrição, com `coalesce`, porque `to_tsvector(null)` anula o vetor inteiro e esconderia produto sem descrição) e índice
 GIN sobre ela. No Eloquent, o scope `Product::search($termo)` usa `whereFullText('search_vector', ..., ['vector' => true,
 'mode' => 'websearch'])` e também acha SKU e código de barras por igualdade. Painel (tabela e busca global) passa por
 esse scope. Nunca `ILIKE`. Coluna gerada e CHECK de preço só existem no Postgres; por isso a CI roda os testes contra
-Postgres (o SQLite local pula os testes que dependem deles). **Limitações conhecidas e em aberto: ver ADR 9.**
+Postgres (o SQLite local pula os testes que dependem deles). **Limitações resolvidas na ADR 9.**
 
 **Consequências.** Novo atributo é uma linha no painel, sem migration. Eloquent: `Product belongsToMany
 AttributeValue`, `AttributeValue belongsTo Attribute`; filtro vira `whereHas` por atributo marcado. Filament: um
@@ -721,7 +727,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Sufixo de DTO | **decidido 09/11**: `Data` (ADR 8) |
 | Login da loja | **decidido 2026-11-08**: padrão Laravel em `customers.email`/`password`; identidades são só contatos |
 | Hospedagem do Postgres | **decidido 15/11**: não será Supabase; provedor a definir |
-| Qualidade da busca por texto | **em aberto 15/11**: limitações do full text em português (ADR 9, issue #5) |
+| Qualidade da busca por texto | **decidido 2027-01-01**: `unaccent` + `pg_trgm` no Postgres, sem Scout (ADR 9, issue #5) |
 | Entrada e contagem de estoque | **decidido 20/12**: cabeçalho `stock_operations` (receipt/count), id gerado ao abrir o formulário |
 | Permissões de estoque | **decidido 20/12**: reaproveitam o CRUD (`create_stock_operations`, `update_stock_levels`); ninguém edita movimento |
 | Devolução no estoque | **decidido 20/12, provisório**: referência dada por quem chama, uma por produto por pedido; parcial na issue #8 |
@@ -880,9 +886,30 @@ entra em `orders`.
 
 ---
 
-## 15. ADR 9 — Busca por texto: limitações do full text (em aberto, 2026-11-15)
+## 15. ADR 9 — Busca por texto (decidido 2027-01-01)
 
-**Estado.** Em aberto, para discutir no futuro. Discussão na issue #5. Até lá vale a ADR 6 como está implementada.
+**Estado.** Decidido e implementado em 2027-01-01: opção 1, sem Scout. Discussão na issue #5. Revê a parte de busca da ADR 6.
+
+**Decisão.** A busca fica no Postgres, com as extensões `unaccent` e `pg_trgm`, no scope `Product::search()`, igual na loja e na
+lista de produtos do painel.
+- A função `catalog_search_text()` tira acento e plural ("Balões" vira "balao"). O produto e o que a pessoa digita passam por
+  ela; as colunas geradas `search_name` e `search_vector` guardam o resultado.
+- O full text usa o dicionário `simple`: o de português reduz "prata" e "prato" à mesma raiz e misturava os dois.
+- **Duas etapas.** Primeiro cada palavra digitada, inteira ou em pedaço, no nome ou na descrição. Só se nada aparecer, palavras
+  parecidas (semelhança a partir de 0,5), para erro de digitação.
+- **Sinônimos** em `SearchSynonyms` ("bexiga" é "balão"). É uma lista no código; incluir um é mudar uma linha.
+- **Sugestões ao digitar** na loja usam a mesma busca.
+
+**Medição** (Postgres 18 local, dados inventados, 6 resultados): pedaço de palavra, 0,1 ms com 5 mil e com 200 mil produtos;
+palavra parecida, 6 a 30 ms com 5 mil e 50 a 235 ms com 200 mil.
+
+**Produção.** O provedor precisa oferecer as duas extensões, e quem roda a migration precisa poder criá-las (ou alguém as ativa
+antes). A migration recria a coluna de busca e trava a tabela `products` enquanto isso.
+
+**Quando rever.** Catálogo de dezenas de milhares de produtos, busca pesando no banco dos pedidos ou busca por significado: aí
+Scout com um motor externo passa a compensar.
+
+O que segue é a análise que levou à decisão.
 
 **Contexto.** A ADR 6 adotou full text do Postgres: coluna gerada `products.search_vector` (`tsvector` em português de
 nome com peso A e descrição com peso B) com índice GIN e o scope `Product::search()`, usado pela tabela e pela busca
@@ -914,14 +941,6 @@ GIN (11 ms contra 72 ms do `ILIKE`); termo comum, que casa 20% da tabela, faz le
 3. **Motor de busca externo** (Meilisearch ou Typesense via Laravel Scout). Melhor tolerância e relevância; mais um
    serviço para operar e manter sincronizado.
 4. **Manter como está** até a busca da loja (`panel-site`) existir.
-
-**Perguntas para a decisão.** A busca da loja e a do painel precisam ser iguais? O painel já resolve bem com SKU,
-código de barras e palavra inteira; a loja é onde cliente digita "balao" e "baloes". A decisão depende também do
-provedor do Postgres (decisão 10 da seção 2), que precisa oferecer as extensões escolhidas.
-
-**Consequências enquanto em aberto.** Nada muda no código. Quem buscar no painel precisa usar a palavra inteira e com
-acento. A troca, quando vier, fica contida no scope `Product::search()` e na migration de `products`; o painel não
-muda porque já passa pelo scope.
 
 ---
 

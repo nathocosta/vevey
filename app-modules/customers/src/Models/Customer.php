@@ -102,6 +102,18 @@ final class Customer extends Authenticatable
     }
 
     /**
+     * The number to call the customer on: a phone before a WhatsApp, the primary one first.
+     */
+    public function mainPhone(): ?CustomerIdentity
+    {
+        return $this->identities()->active()
+            ->whereIn('type', [ContactType::Phone, ContactType::Whatsapp])
+            ->get()
+            ->sortBy(static fn (CustomerIdentity $contact): array => [$contact->type->isWhatsapp(), ! $contact->is_primary, $contact->id])
+            ->first();
+    }
+
+    /**
      * Adds an active contact. It becomes the primary one of its type when asked, or when the customer has no active
      * contact of that type yet; the previous primary stays active. Runs in its own transaction with the customer row
      * locked (lockForChange), so it is safe to call directly. When another customer activates the same value at the same moment, the

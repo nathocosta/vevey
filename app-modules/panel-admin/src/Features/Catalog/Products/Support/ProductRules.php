@@ -9,6 +9,7 @@ use Brick\Money\Money;
 use Illuminate\Support\ValidatedInput;
 use Illuminate\Validation\Rule;
 use Vevey\Catalog\DTOs\SaveProductData;
+use Vevey\Catalog\Models\Product;
 use Vevey\Catalog\Support\CatalogSlug;
 
 /**
@@ -29,7 +30,7 @@ final class ProductRules
             'barcode' => ['nullable', 'string', 'max:64'],
             'description' => ['nullable', 'string', 'max:10000'],
             'is_active' => ['required', 'boolean'],
-            'price_cents' => ['required', 'integer', 'min:1', 'max:9999999999'],
+            'price_cents' => ['required', 'integer', 'min:1', 'max:' . Product::MAX_PRICE_CENTS],
             'promo_price_cents' => ['nullable', 'integer', 'min:1', 'lt:price_cents'],
             'category_ids' => ['present', 'array', 'list'],
             'category_ids.*' => ['uuid', 'distinct', Rule::exists('categories', 'id')],

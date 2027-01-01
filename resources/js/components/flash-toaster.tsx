@@ -37,8 +37,7 @@ export function FlashToaster() {
 
     return (
         <Toaster
-            position="top-right"
-            offset={{ top: 68, right: 16 }}
+            position="bottom-center"
             className="font-sans"
             closeButton
             containerAriaLabel="Avisos"

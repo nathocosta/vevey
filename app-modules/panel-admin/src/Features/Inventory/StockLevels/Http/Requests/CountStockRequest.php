@@ -28,7 +28,7 @@ final class CountStockRequest extends FormRequest
             'operation_id' => ['required', 'uuid'],
             'note' => ['nullable', 'string', 'max:255'],
             'items' => ['required', 'array', 'list', 'max:200'],
-            'items.*.product_id' => ['required', 'uuid', 'distinct', Rule::exists('products', 'id')],
+            'items.*.product_id' => ['required', 'uuid', 'distinct', Rule::exists('products', 'id')->withoutTrashed()],
             'items.*.counted_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
             'items.*.note' => ['nullable', 'string', 'max:255'],
         ];

@@ -138,6 +138,16 @@ test('a receipt needs a product and a positive quantity on every line, and an id
     expect(StockLevel::query()->exists())->toBeFalse();
 });
 
+test('a product deleted while the screen was open takes no receipt and no count', function (): void {
+    actingAs(staffWithRole(Roles::Logistics));
+    $deleted = Product::factory()->trashed()->create()->id;
+
+    post(route('admin.stock-levels.receipts.store'), receiptForm($deleted))->assertSessionHasErrors('items.0.product_id');
+    post(route('admin.stock-levels.counts.store'), countForm($deleted, 3))->assertSessionHasErrors('items.0.product_id');
+
+    expect(StockLevel::query()->exists())->toBeFalse();
+});
+
 test('a count records the difference with its reason', function (): void {
     actingAs(staffWithRole(Roles::Logistics));
     $brigadeiro = Product::factory()->create()->id;

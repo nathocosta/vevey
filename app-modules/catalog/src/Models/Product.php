@@ -68,6 +68,9 @@ final class Product extends Model implements HasMedia
 
     public const int MAX_IMAGES = 10;
 
+    /** R$ 1.000.000,00: far above any product here, so a longer number is a typing mistake. */
+    public const int MAX_PRICE_CENTS = 100_000_000;
+
     public const string THUMB_CONVERSION = 'thumb';
 
     /**

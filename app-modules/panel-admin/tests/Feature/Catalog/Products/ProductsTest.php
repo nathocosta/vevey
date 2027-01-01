@@ -91,7 +91,7 @@ test('what cannot be a product is refused on its field', function (array $fields
 })->with([
     'promotional price not lower' => [['promo_price_cents' => 1250], 'promo_price_cents'],
     'free' => [['price_cents' => 0], 'price_cents'],
-    'above the limit' => [['price_cents' => 99999999999], 'price_cents'],
+    'above the limit' => [['price_cents' => Product::MAX_PRICE_CENTS + 1], 'price_cents'],
     'no price' => [['price_cents' => null], 'price_cents'],
     'SKU taken' => [['sku' => 'TAKEN'], 'sku'],
     'slug taken' => [['slug' => 'taken'], 'slug'],

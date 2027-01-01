@@ -29,7 +29,7 @@ final class ReceiveStockRequest extends FormRequest
             'document' => ['nullable', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:255'],
             'items' => ['required', 'array', 'list', 'max:200'],
-            'items.*.product_id' => ['required', 'uuid', 'distinct', Rule::exists('products', 'id')],
+            'items.*.product_id' => ['required', 'uuid', 'distinct', Rule::exists('products', 'id')->withoutTrashed()],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
         ];
     }

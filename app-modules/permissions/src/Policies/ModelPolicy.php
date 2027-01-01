@@ -10,8 +10,7 @@ use Vevey\Permissions\Enums\PermissionsEnum;
 /**
  * CRUD policy backed by the permissions sync:permissions generates for a morph-mapped model.
  * A module policy extends it and names its model; every ability checks `{action}_{morph alias}`.
- * Besides CRUD it answers every ability Filament asks (bulk, replicate, reorder): the panel runs in
- * strict authorization, so a missing method fails loudly instead of allowing the action.
+ * Besides CRUD it answers the abilities a screen may ask for (bulk, replicate, reorder).
  */
 abstract class ModelPolicy
 {

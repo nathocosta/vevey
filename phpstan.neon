@@ -14,3 +14,9 @@ parameters:
 
     excludePaths:
         - app-modules/*/vendor
+
+    ignoreErrors:
+        # The relations between modules exist only at runtime: PanelAdminServiceProvider adds them (ADR 8).
+        -
+            identifier: larastan.relationExistence
+            path: app-modules/panel-admin/src/Features

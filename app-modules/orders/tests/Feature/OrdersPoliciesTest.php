@@ -9,7 +9,7 @@ use Vevey\Orders\Models\OrderStatusHistory;
 use Vevey\Permissions\Enums\Roles;
 
 /**
- * @return list<string> what the role may do to the record, out of everything Filament asks
+ * @return list<string> what the role may do to the record, out of every ability a policy answers
  */
 function orderAbilities(Roles $role, object $record): array
 {

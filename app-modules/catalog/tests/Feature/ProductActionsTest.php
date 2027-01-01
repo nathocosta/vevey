@@ -39,7 +39,7 @@ function productData(array $fields = []): SaveProductData
  */
 function imageNames(Product $product): array
 {
-    return $product->refresh()->getMedia(Product::IMAGES_COLLECTION)->map(fn ($image): string => $image->getKey())->values()->all();
+    return array_values($product->refresh()->getMedia(Product::IMAGES_COLLECTION)->map(fn ($image): string => $image->getKey())->all());
 }
 
 test('a product is created with its categories and attribute values, and blank optional texts become null', function (): void {

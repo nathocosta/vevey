@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Rector\Caching\ValueObject\Storage\FileCacheStorage;
 use Rector\Config\RectorConfig;
+use Rector\DeadCode\Rector\ClassMethod\RemoveUnusedPublicMethodParameterRector;
 use RectorLaravel\Set\LaravelSetList;
 
 return RectorConfig::configure()
@@ -20,6 +21,8 @@ return RectorConfig::configure()
         __DIR__ . '/storage',
         __DIR__ . '/bootstrap/cache',
         __DIR__ . '/.rector.cache',
+        // The form request checks the access even when the controller never reads it, so it is not an unused parameter.
+        RemoveUnusedPublicMethodParameterRector::class => [__DIR__ . '/app-modules/*/Http/Controllers/*'],
     ])
     ->withCache(
         cacheDirectory: __DIR__ . '/.rector.cache',

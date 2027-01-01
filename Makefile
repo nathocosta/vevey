@@ -57,8 +57,14 @@ test: ## Run Pest tests without browser tests
 test-rector: ## Run Rector in test mode
 	$(CURDIR)/vendor/bin/rector process --dry-run
 
+.PHONY: test-front
+test-front: ## Check the format, the build and the types of the front-end
+	@npm run format:check
+	@npm run build
+	@npm run typecheck
+
 .PHONY: refacto
 refacto: rector pint ## Run Rector then Pint
 
 .PHONY: check
-check: test-rector test-pint test-phpstan test-pest ## Run Rector, Pint, PHPStan and Pest in dry-run mode
+check: test-rector test-pint test-phpstan test-front test-pest ## Run Rector, Pint, PHPStan, the front-end checks and Pest

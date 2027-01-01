@@ -1,102 +1,70 @@
 ---
 name: enums
-description: Rules for PHP enums in this project. Use whenever creating or modifying an enum (backed or pure), adding a case, casting a string column to an enum, or when a call site compares a value against an enum case. Covers the Filament contracts (HasLabel, HasColor, HasDescription, HasIcon), the light-to-red color ramp for ordered enums, and the one is<Case>() predicate per case rule.
+description: Rules for PHP enums in this project. Use whenever creating or modifying an enum (backed or pure), adding a case, casting a string column to an enum, or when a call site compares a value against an enum case. Covers the display contracts (HasLabel, HasTone, HasDescription), the tone ramp for ordered enums, and the one is<Case>() predicate per case rule.
 ---
 
 # Enums — Contracts
 
-Two rules for enums, both applied in the change that creates the enum: backed enums
-implement the Filament contracts, and every enum — backed or pure — declares one
+Two rules for enums, both applied in the change that creates the enum: a backed enum that reaches
+a screen implements the display contracts, and every enum — backed or pure — declares one
 `is<Case>()` predicate per case.
 
 Context for this project: enums are never native database types. Columns are `string`
 and the Eloquent model casts them to the PHP enum (see `docs/MODELAGEM_LARAVEL_ADR.md`).
-The enum is therefore the only place where labels, colors and rules about a case live.
+The enum is therefore the only place where labels, tones and rules about a case live.
 
-## Filament contracts — implement them immediately
+## Display contracts
 
-**Priority: HIGH.** Every time you create a **new** backed enum, implement the Filament
-"enum trick" contracts in the **same change** — never as a follow-up pass. Retrofitting
-later means touching every enum (and every call site that assumed a bare `->value`) twice.
+| Contract | Method |
+|----------|--------|
+| `App\Contracts\Enums\HasLabel` | `getLabel(): string` |
+| `App\Contracts\Enums\HasTone` | `getTone(): Tone` |
+| `App\Contracts\Enums\HasDescription` | `getDescription(): string` |
 
-The panel leans on these contracts for badges, table/infolist columns, `SelectFilter`
-options, select descriptions and state-gated UI.
+Every getter is a `match ($this)` over **all** cases — no `default` arm, so a new case fails static
+analysis until every getter answers it.
 
-## Mandatory contracts
+The panel sends an enum to React as `OptionData` (`value`, `label`, `tone`). React never maps an
+enum value to a text or a color.
 
-| Contract | Method | Always? |
-|----------|--------|---------|
-| `Filament\Support\Contracts\HasLabel` | `getLabel(): string` | Yes |
-| `Filament\Support\Contracts\HasColor` | `getColor()` | Yes |
-| `Filament\Support\Contracts\HasDescription` | `getDescription(): ?string` | Yes |
-| `Filament\Support\Contracts\HasIcon` | `getIcon()` | Only when an icon is genuinely meaningful |
+## Tone — what the state means, not a color
 
-Every getter is a `match ($this)` over **all** cases — no `default` arm, so adding a case
-is a compile-time reminder to fill in every trick.
-
-## HasColor — ordered enums ramp light → red
-
-When the enum encodes an **ordered scale** (access level, seniority, severity, risk, SLA
-health), `getColor()` MUST form a monotonic light→red heat ramp: the least/lowest case gets
-the lightest color, the most/highest gets `danger` (red). The six semantic strings
-(`gray`, `info`, `primary`, `success`, `warning`, `danger`) cover short scales; for a longer
-monotonic gradient use the `Filament\Support\Colors\Color` palette.
-
-For an **unordered** enum (e.g. document kinds), pick distinct semantic colors per case —
-the ramp rule does not apply.
+`App\Enums\Tone` has `Neutral`, `Info`, `Primary`, `Success`, `Warning` and `Danger`. The screen decides the
+color of each one. In an **ordered scale** (severity, risk, access level) the tones ramp from `Neutral`
+to `Danger`. In an **unordered** enum, pick the tone that fits each case.
 
 ## The pattern
 
 ```php
-use Filament\Support\Colors\Color;
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasIcon;
-use Filament\Support\Contracts\HasLabel;
-use Filament\Support\Icons\Heroicon;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
-enum AccessTier: string implements HasColor, HasDescription, HasIcon, HasLabel
+enum DeliveryMethod: string implements HasDescription, HasLabel, HasTone
 {
-    case None = 'none';
-    case Analyst = 'analyst';
-    case Admin = 'admin';
+    case Pickup = 'pickup';
+    case Delivery = 'delivery';
+
+    public function isPickup(): bool
+    {
+        return $this === self::Pickup;
+    }
+
+    public function isDelivery(): bool
+    {
+        return $this === self::Delivery;
+    }
 
     public function getLabel(): string
     {
         return match ($this) {
-            self::None => 'No access',
-            self::Analyst => 'Analyst',
-            self::Admin => 'Administration',
+            self::Pickup => 'Retirada',
+            self::Delivery => 'Entrega',
         };
     }
 
-    // Ordered scale → light (no access) ramps to red (apex authority).
-    public function getColor(): string|array
-    {
-        return match ($this) {
-            self::None => 'gray',
-            self::Analyst => Color::Blue,
-            self::Admin => Color::Red,
-        };
-    }
-
-    public function getDescription(): ?string
-    {
-        return match ($this) {
-            self::None => 'Notification audience — no panel access',
-            self::Analyst => 'KYC workhorse: screening, risk, EDD',
-            self::Admin => 'Final authority: decides dossiers, ratifies',
-        };
-    }
-
-    public function getIcon(): Heroicon
-    {
-        return match ($this) {
-            self::None => Heroicon::OutlinedNoSymbol,
-            self::Analyst => Heroicon::OutlinedMagnifyingGlass,
-            self::Admin => Heroicon::OutlinedScale,
-        };
-    }
+    // getTone() and getDescription() follow the same shape.
 }
 ```
 
@@ -122,7 +90,7 @@ if ($post->status->isDraft()) {
 1. **Name** — `is` followed by the case name exactly as declared: `case SuperAdmin` →
    `isSuperAdmin()`, `case NaturalPerson` → `isNaturalPerson()`.
 2. **Body** — a single identity check: `return $this === self::Draft;`.
-3. **Placement** — in case order, before the Filament getters.
+3. **Placement** — in case order, before the display getters.
 4. **A rule over several cases keeps its own name** — `canLogIn()`, `isTerminal()`,
    `isBlocked()`. Look for one on the enum before chaining predicates at the call site
    (`isActive() || isPending()`).
@@ -131,39 +99,13 @@ if ($post->status->isDraft()) {
    at runtime on that `null`, and PHPStan reads its result as `mixed`. Compare that value
    with `===`.
 
-```php
-enum AccessTier: string implements HasColor, HasDescription, HasIcon, HasLabel
-{
-    case None = 'none';
-    case Analyst = 'analyst';
-    case Admin = 'admin';
-
-    public function isNone(): bool
-    {
-        return $this === self::None;
-    }
-
-    public function isAnalyst(): bool
-    {
-        return $this === self::Analyst;
-    }
-
-    public function isAdmin(): bool
-    {
-        return $this === self::Admin;
-    }
-
-    // getLabel(), getColor(), getDescription() and getIcon() as in the pattern above.
-}
-```
-
 ## Verification
 
 Before marking an enum task done, confirm:
 
-1. The enum `implements HasColor, HasDescription, HasLabel` (and `HasIcon` when meaningful).
+1. An enum shown on a screen `implements HasDescription, HasLabel, HasTone`.
 2. Every getter `match`es **all** cases with no `default`.
-3. Ordered enums ramp light → `danger`; the apex case is red.
+3. Ordered enums ramp from `Tone::Neutral` to `Tone::Danger`.
 4. Every case has its `is<Case>()` predicate, and no call site compares a non-`mixed` value
    against a case of the enum with `===`.
 5. `vendor/bin/pint` and `vendor/bin/phpstan analyse` pass.

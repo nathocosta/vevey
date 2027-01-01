@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Vevey\PanelAdmin\Notifications;
 
 use App\Models\User;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
@@ -20,35 +19,30 @@ final class BellNotifier
     /**
      * @param  Collection<int, User>  $recipients
      */
-    public static function send(Notification $notification, Collection $recipients, string $kind, ?string $onceKey = null): void
+    public static function send(PanelNotification $notification, Collection $recipients, string $kind, ?string $onceKey = null): void
     {
-        if ($onceKey === null) {
-            $notification->sendToDatabase($recipients);
-
-            return;
-        }
-
         foreach ($recipients as $user) {
-            $message = $notification->toDatabase();
-            $message->id = Uuid::uuid5($onceKey, "{$kind}:{$user->id}")->toString();
+            $message = clone $notification;
 
-            if (! $user->notifications()->whereKey($message->id)->exists()) {
-                $user->notifyNow($message);
+            if ($onceKey !== null) {
+                $message->id = Uuid::uuid5($onceKey, "{$kind}:{$user->id}")->toString();
+
+                if ($user->notifications()->whereKey($message->id)->exists()) {
+                    continue;
+                }
             }
+
+            $user->notifyNow($message);
         }
     }
 
     /**
-     * Writes the bell at once, without the queue: for everyone or, if one fails, for no one, so it can be tried again.
+     * For everyone or, if one fails, for no one, so it can be tried again.
      *
      * @param  Collection<int, User>  $recipients
      */
-    public static function sendNow(Notification $notification, Collection $recipients): void
+    public static function sendToAllOrNone(PanelNotification $notification, Collection $recipients, string $kind): void
     {
-        DB::transaction(static function () use ($notification, $recipients): void {
-            foreach ($recipients as $user) {
-                $user->notifyNow($notification->toDatabase());
-            }
-        });
+        DB::transaction(static fn () => self::send($notification, $recipients, $kind));
     }
 }

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Laravel's database notifications, which feed the bell of the Filament panels. Users have UUID keys, so the
+     * Laravel's database notifications, which feed the bell of the panel. Users have UUID keys, so the
      * notifiable morph is a uuid one, and the data is jsonb because the bell filters on it in Postgres.
      */
     public function up(): void

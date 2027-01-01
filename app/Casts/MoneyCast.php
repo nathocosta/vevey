@@ -12,7 +12,7 @@ use InvalidArgumentException;
 
 /**
  * An integer-cents column (`*_cents`, ADR 1) read as a BRL Money and written only from a BRL Money, so a float or a
- * value in reais never reaches the column by accident. Arrays and JSON (including Filament form state) keep the cents.
+ * value in reais never reaches the column by accident. Arrays and JSON keep the cents.
  *
  * @implements CastsAttributes<Money|null, Money|null>
  */

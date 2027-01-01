@@ -346,7 +346,7 @@ Discussão sobre `direction`:
   saldo atual) e `StockWentNegative` quando uma venda no balcão cruza o zero. Os dois disparam uma vez por cruzamento.
 - Quem é avisado (provisório, 30/12, até a issue #9 decidir): o `panel-admin` escuta os três eventos (incluindo
   `StockLevelDiverged`) e manda notificação no sininho do painel para Admin e Logistics, com link para as movimentações
-  do produto. As notificações do Filament vão para a fila: em produção precisa de um worker rodando.
+  do produto. As notificações vão para a fila: em produção precisa de um worker rodando.
 - `reserved` e `available` **não são colunas** (decidido 20/12, abaixo).
 
 #### Disponível calculado na leitura (decidido 2026-12-20)
@@ -1035,7 +1035,7 @@ Cada módulo registra os próprios eventos no `OutboxEventRegistry`, no seu Serv
 
 ## 17. ADR 11 — Telas em Inertia + React, regras nas actions (decidido 2027-01-01)
 
-**Estado.** Decidido. A troca das telas vem no PR seguinte ao do módulo `orders`; até lá o painel continua em Filament.
+**Estado.** Decidido. O `panel-admin` já está em Inertia + React, sem Filament nem Livewire. Falta a loja (`panel-site`).
 
 **Contexto.** O painel da equipe é Filament (Livewire) e a loja estava prevista em Blade + Livewire. Três motivos para mudar:
 
@@ -1091,7 +1091,9 @@ Uma action também é chamada por job, comando, listener e outra action, sem for
 
 A exceção fica em `Exceptions/` do módulo e tem o nome da regra, sem sufixo (`PriceChanged`, `InsufficientStock`).
 
-| Módulo | Hoje | Falta |
+Como estava antes da troca; a coluna da direita foi feita junto com ela:
+
+| Módulo | Antes | Faltava |
 |---|---|---|
 | `orders`, `payments` | actions com exceções próprias | revisar limites que só a tela confere (tamanho de texto, quantidade máxima) |
 | `customers` | actions com exceções próprias | campos em branco ou longos demais em nome e endereço |
@@ -1108,4 +1110,3 @@ A exceção fica em `Exceptions/` do módulo e tem o nome da regra, sem sufixo (
 - A vitrine e o produto precisam chegar ao navegador com o HTML pronto, para buscadores e prévia de link. Isso pede
   renderização no servidor (SSR), com um processo Node em produção. **Em aberto** até a hospedagem ser escolhida; o painel
   não precisa.
-- Enquanto o Filament estiver no ar, Livewire e Filament ficam na última versão corrigida.

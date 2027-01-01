@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Listeners;
 
+use App\Enums\Tone;
 use App\Models\User;
-use Filament\Notifications\Notification;
 use Vevey\PanelAdmin\Notifications\BellNotifier;
+use Vevey\PanelAdmin\Notifications\PanelNotification;
 use Vevey\Permissions\Enums\Roles;
 use Vevey\Shared\Events\OutboxStalled;
 
@@ -18,16 +19,15 @@ final class NotifyOutboxStalled
 {
     public function handle(OutboxStalled $event): void
     {
-        $recipients = User::query()->role(Roles::Admin->value)->get();
-
-        $notification = Notification::make()
-            ->title(__('panel-admin::outbox.stalled.title'))
-            ->body(__('panel-admin::outbox.stalled.body', [
+        $notification = new PanelNotification(
+            title: __('panel-admin::outbox.stalled.title'),
+            body: __('panel-admin::outbox.stalled.body', [
                 'pending' => $event->pending,
                 'since' => $event->oldestOccurredAt->format('d/m/Y H:i'),
-            ]))
-            ->danger();
+            ]),
+            tone: Tone::Danger,
+        );
 
-        BellNotifier::sendNow($notification, $recipients);
+        BellNotifier::sendToAllOrNone($notification, User::query()->role(Roles::Admin->value)->get(), 'outbox.stalled');
     }
 }

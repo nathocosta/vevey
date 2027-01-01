@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Vevey\Orders\Actions;
 
 use App\Casts\MoneyCast;
+use App\Exceptions\TextIsBlank;
+use App\Exceptions\TextIsTooLong;
+use App\Support\DomainText;
 use Brick\Money\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -29,6 +32,8 @@ use Vevey\Orders\Enums\FulfillmentStatus;
 use Vevey\Orders\Enums\OrderPaymentStatus;
 use Vevey\Orders\Enums\OrderStatusKind;
 use Vevey\Orders\Exceptions\OrderAlreadyPlaced;
+use Vevey\Orders\Exceptions\OrderIsEmpty;
+use Vevey\Orders\Exceptions\OrderQuantityRefused;
 use Vevey\Orders\Exceptions\PaymentWindowClosed;
 use Vevey\Orders\Exceptions\PriceChanged;
 use Vevey\Orders\Exceptions\ProductsUnavailable;
@@ -60,6 +65,11 @@ final readonly class PlaceOrder
     public const int MINUTES_TO_PAY = 30;
 
     /**
+     * Of one product in one order.
+     */
+    public const int MAX_QUANTITY = 100_000;
+
+    /**
      * How much longer than the Pix the stock is held (ADR 2, decided 2026-12-31).
      */
     public const int RESERVATION_SLACK_MINUTES = 10;
@@ -75,9 +85,11 @@ final readonly class PlaceOrder
     ) {}
 
     /**
-     * @throws InvalidArgumentException when the data makes no order: no items, a bad quantity, id or ZIP code, no buyer
-     *                                  name, shipping at the counter, a payment method the channel does not take or a site order without the
+     * @throws InvalidArgumentException when the data makes no order: a bad id or ZIP code, shipping at the counter, a payment method the channel does not take or a site order without the
      *                                  total the customer saw
+     * @throws OrderIsEmpty|OrderQuantityRefused
+     * @throws TextIsBlank when the buyer has no name
+     * @throws TextIsTooLong
      * @throws ProductsUnavailable when a product is not for sale
      * @throws PriceChanged when the total is not the one the customer saw
      * @throws InsufficientStock when the site or WhatsApp asks for more than is available
@@ -192,17 +204,17 @@ final readonly class PlaceOrder
             'delivery_method' => $data->shipping instanceof ShippingData ? DeliveryMethod::Delivery : DeliveryMethod::Pickup,
             'customer_id' => $data->buyer->customerId,
             'seller_id' => $data->sellerId,
-            'customer_name' => mb_trim($data->buyer->name),
-            'customer_email' => $data->buyer->email,
-            'customer_phone' => $data->buyer->phone,
+            'customer_name' => DomainText::required('customer_name', $data->buyer->name),
+            'customer_email' => DomainText::optional('customer_email', $data->buyer->email),
+            'customer_phone' => DomainText::optional('customer_phone', $data->buyer->phone),
             'shipping_zip_code' => $data->shipping instanceof ShippingData ? $this->zipCode($data->shipping->zipCode) : null,
-            'shipping_street' => $data->shipping?->street,
-            'shipping_number' => $data->shipping?->number,
-            'shipping_complement' => $data->shipping?->complement,
-            'shipping_district' => $data->shipping?->district,
-            'shipping_city' => $data->shipping?->city,
+            'shipping_street' => $data->shipping instanceof ShippingData ? DomainText::required('shipping_street', $data->shipping->street) : null,
+            'shipping_number' => $data->shipping instanceof ShippingData ? DomainText::required('shipping_number', $data->shipping->number) : null,
+            'shipping_complement' => DomainText::optional('shipping_complement', $data->shipping?->complement),
+            'shipping_district' => $data->shipping instanceof ShippingData ? DomainText::required('shipping_district', $data->shipping->district) : null,
+            'shipping_city' => $data->shipping instanceof ShippingData ? DomainText::required('shipping_city', $data->shipping->city) : null,
             'shipping_state' => $data->shipping?->state->value,
-            'shipping_method' => $data->shipping?->method,
+            'shipping_method' => DomainText::optional('shipping_method', $data->shipping?->method),
             'shipping_cents' => $data->shipping->cost ?? Money::zero(MoneyCast::CURRENCY),
         ];
     }
@@ -261,13 +273,14 @@ final readonly class PlaceOrder
      */
     private function quantities(PlaceOrderData $data): array
     {
-        throw_if($data->items === [], InvalidArgumentException::class, 'An order needs at least one item.');
+        throw_if($data->items === [], OrderIsEmpty::class);
 
         $quantities = [];
         foreach ($data->items as $item) {
-            throw_if($item->quantity <= 0, InvalidArgumentException::class, 'Order quantities must be positive.');
             $productId = Str::lower($item->productId);
-            $quantities[$productId] = ($quantities[$productId] ?? 0) + $item->quantity;
+            $quantity = ($quantities[$productId] ?? 0) + $item->quantity;
+            throw_if($item->quantity < 1 || $quantity > self::MAX_QUANTITY, OrderQuantityRefused::class, $productId, $item->quantity, self::MAX_QUANTITY);
+            $quantities[$productId] = $quantity;
         }
 
         return $quantities;
@@ -276,7 +289,6 @@ final readonly class PlaceOrder
     private function assertMakesAnOrder(PlaceOrderData $data): void
     {
         throw_unless(Str::isUuid($data->orderId), InvalidArgumentException::class, 'The order id must be a UUID.');
-        throw_if(mb_trim($data->buyer->name) === '', InvalidArgumentException::class, 'An order needs the name of its buyer.');
 
         if ($data->channel->isPos()) {
             throw_if($data->shipping instanceof ShippingData, InvalidArgumentException::class, 'A counter order is taken home at once: it has no shipping.');

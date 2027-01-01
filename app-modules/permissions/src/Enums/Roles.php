@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Vevey\Permissions\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
-enum Roles: string implements HasColor, HasDescription, HasLabel
+enum Roles: string implements HasDescription, HasLabel, HasTone
 {
     case SuperAdmin = 'super_admin';
     case Admin = 'admin';
@@ -48,13 +49,13 @@ enum Roles: string implements HasColor, HasDescription, HasLabel
     /**
      * Access ramps light to red: the operational roles are lightest, the dev team's role is red.
      */
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Logistics => 'gray',
-            self::Attendant => 'info',
-            self::Admin => 'warning',
-            self::SuperAdmin => 'danger',
+            self::Logistics => Tone::Neutral,
+            self::Attendant => Tone::Info,
+            self::Admin => Tone::Warning,
+            self::SuperAdmin => Tone::Danger,
         };
     }
 

@@ -6,8 +6,6 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
-use Filament\Models\Contracts\FilamentUser;
-use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -33,7 +31,7 @@ use Spatie\Permission\Traits\HasRoles;
 #[Table(name: 'users')]
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser
+class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory;
@@ -58,7 +56,7 @@ class User extends Authenticatable implements FilamentUser
     /**
      * The web guard is staff-only: any user with a role may enter the admin panel.
      */
-    public function canAccessPanel(Panel $panel): bool
+    public function isStaff(): bool
     {
         return $this->roles()->exists();
     }

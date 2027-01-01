@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Payments\Actions;
 
+use App\Support\DomainText;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use InvalidArgumentException;
 use Throwable;
 use Vevey\Payments\Contracts\PaymentGateway;
 use Vevey\Payments\DTOs\RefundData;
 use Vevey\Payments\DTOs\RefundPaymentData;
 use Vevey\Payments\Enums\PaymentRefundStatus;
+use Vevey\Payments\Exceptions\AmountIsNotPositive;
 use Vevey\Payments\Exceptions\GatewayMismatch;
 use Vevey\Payments\Exceptions\PaymentNotRefundable;
 use Vevey\Payments\Models\Payment;
@@ -45,11 +46,11 @@ final readonly class RefundPayment
     /**
      * @throws PaymentNotRefundable when the payment was not paid or the amount is more than is left to refund
      * @throws GatewayMismatch when the payment belongs to a provider other than the bound one
-     * @throws InvalidArgumentException when the amount is not positive
+     * @throws AmountIsNotPositive
      */
     public function handle(RefundPaymentData $data): RefundData
     {
-        throw_unless($data->amount->isPositive(), InvalidArgumentException::class, 'A refund must be of a positive amount.');
+        throw_unless($data->amount->isPositive(), AmountIsNotPositive::class);
 
         $payment = Payment::query()->findOrFail($data->paymentId);
         $throughProvider = ! $payment->provider->isManual() && $payment->provider_id !== null;
@@ -74,7 +75,7 @@ final readonly class RefundPayment
                 'payment_id' => $payment->id,
                 'amount_cents' => $data->amount,
                 'status' => PaymentRefundStatus::Pending,
-                'reason' => $data->reason,
+                'reason' => DomainText::optional('reason', $data->reason),
                 'user_id' => $data->userId,
                 'next_attempt_at' => $payment->provider->isManual() ? null : now()->addMinutes(self::SEND_GRACE_MINUTES),
             ]);

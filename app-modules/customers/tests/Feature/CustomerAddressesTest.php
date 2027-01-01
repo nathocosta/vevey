@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\TextIsBlank;
+use App\Exceptions\TextIsTooLong;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Vevey\Customers\Actions\DeleteAddress;
 use Vevey\Customers\Actions\SaveAddress;
@@ -102,6 +104,17 @@ test('an address with a zip code that is not 8 digits or a state that is no UF i
     'nine digits' => ['09015-0001', 'SP', 'zip_code'],
     'letters only' => ['abcde-fgh', 'SP', 'zip_code'],
     'no UF' => ['09015-000', 'XX', 'state'],
+]);
+
+test('an address without a street, or with one longer than its column, is refused', function (string $street, string $refusal): void {
+    $customer = Customer::factory()->create();
+
+    expect(fn () => resolve(SaveAddress::class)->handle(new SaveAddressData($customer->id, '09015-000', $street, '100', 'Jardim', 'Santo André', 'SP')))
+        ->toThrow($refusal)
+        ->and($customer->addresses()->exists())->toBeFalse();
+})->with([
+    'blank' => [' ', TextIsBlank::class],
+    'too long' => [str_repeat('a', 256), TextIsTooLong::class],
 ]);
 
 test('the model casts the state to the enum and takes the code as typed', function (BrazilianState|string $state): void {

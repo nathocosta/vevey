@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 use Rector\Caching\ValueObject\Storage\FileCacheStorage;
 use Rector\Config\RectorConfig;
-use Rector\EarlyReturn\Rector\If_\ChangeOrIfContinueToMultiContinueRector;
-use Rector\TypeDeclaration\Rector\StmtsAwareInterface\DeclareStrictTypesRector;
+use Rector\DeadCode\Rector\ClassMethod\RemoveUnusedPublicMethodParameterRector;
 use RectorLaravel\Set\LaravelSetList;
 
 return RectorConfig::configure()
@@ -22,6 +21,8 @@ return RectorConfig::configure()
         __DIR__ . '/storage',
         __DIR__ . '/bootstrap/cache',
         __DIR__ . '/.rector.cache',
+        // The form request checks the access even when the controller never reads it, so it is not an unused parameter.
+        RemoveUnusedPublicMethodParameterRector::class => [__DIR__ . '/app-modules/*/Http/Controllers/*'],
     ])
     ->withCache(
         cacheDirectory: __DIR__ . '/.rector.cache',
@@ -43,10 +44,6 @@ return RectorConfig::configure()
         carbon: true,
         rectorPreset: true
     )
-    ->withSkip([
-        DeclareStrictTypesRector::class,
-        ChangeOrIfContinueToMultiContinueRector::class,
-    ])
     ->withSets([
         LaravelSetList::LARAVEL_ARRAYACCESS_TO_METHOD_CALL,
         LaravelSetList::LARAVEL_ARRAY_STR_FUNCTION_TO_STATIC_CALL,

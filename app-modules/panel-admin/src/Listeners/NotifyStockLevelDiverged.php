@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Listeners;
 
+use App\Enums\Tone;
 use Vevey\Inventory\Events\StockLevelDiverged;
 use Vevey\PanelAdmin\Notifications\StockAlert;
 
@@ -15,6 +16,6 @@ final class NotifyStockLevelDiverged
 {
     public function handle(StockLevelDiverged $event): void
     {
-        StockAlert::send($event->productId, 'diverged', 'danger', ['cached' => $event->cachedOnHand, 'ledger' => $event->ledgerOnHand]);
+        StockAlert::send($event->productId, 'diverged', Tone::Danger, ['cached' => $event->cachedOnHand, 'ledger' => $event->ledgerOnHand]);
     }
 }

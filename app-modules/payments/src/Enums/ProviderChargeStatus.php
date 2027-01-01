@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Vevey\Payments\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * The life of a charge as a provider reports it, translated by each gateway adapter. Refunds come apart, as a list,
  * so the payment's refund status is always computed here and never trusted from the adapter.
  */
-enum ProviderChargeStatus: string implements HasColor, HasDescription, HasLabel
+enum ProviderChargeStatus: string implements HasDescription, HasLabel, HasTone
 {
     case Pending = 'pending';
     case Paid = 'paid';
@@ -70,12 +71,9 @@ enum ProviderChargeStatus: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    /**
-     * @return string|array<int, string>
-     */
-    public function getColor(): string|array
+    public function getTone(): Tone
     {
-        return $this->toPaymentStatus()->getColor();
+        return $this->toPaymentStatus()->getTone();
     }
 
     public function getDescription(): string

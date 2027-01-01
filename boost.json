@@ -7,7 +7,6 @@
     "mcp": true,
     "nightwatch": false,
     "packages": [
-        "filament/filament",
         "internachi/modular"
     ],
     "sail": false,
@@ -16,7 +15,6 @@
         "laravel-best-practices",
         "testing-best-practices",
         "tailwindcss-development",
-        "filament-development",
         "modular"
     ]
 }

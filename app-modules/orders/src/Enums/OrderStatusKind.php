@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Orders\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * Which of the two statuses of an order a line of its history is about (ADR 4).
  */
-enum OrderStatusKind: string implements HasColor, HasDescription, HasLabel
+enum OrderStatusKind: string implements HasDescription, HasLabel, HasTone
 {
     case Payment = 'payment';
     case Fulfillment = 'fulfillment';
@@ -34,11 +35,11 @@ enum OrderStatusKind: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Payment => 'success',
-            self::Fulfillment => 'info',
+            self::Payment => Tone::Success,
+            self::Fulfillment => Tone::Info,
         };
     }
 

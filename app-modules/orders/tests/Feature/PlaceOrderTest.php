@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\TextIsBlank;
+use App\Exceptions\TextIsTooLong;
 use App\Models\User;
 use Brick\Money\Money;
 use Carbon\CarbonImmutable;
@@ -21,6 +23,8 @@ use Vevey\Orders\DTOs\PlaceOrderItemData;
 use Vevey\Orders\DTOs\ShippingData;
 use Vevey\Orders\Enums\OrderChannel;
 use Vevey\Orders\Exceptions\OrderAlreadyPlaced;
+use Vevey\Orders\Exceptions\OrderIsEmpty;
+use Vevey\Orders\Exceptions\OrderQuantityRefused;
 use Vevey\Orders\Exceptions\PaymentWindowClosed;
 use Vevey\Orders\Exceptions\PriceChanged;
 use Vevey\Orders\Exceptions\ProductsUnavailable;
@@ -312,20 +316,22 @@ test('a product that is not for sale refuses the order and says which one', func
     assertDatabaseCount('orders', 0);
 });
 
-test('data that makes no order is refused before anything is saved', function (Closure $data): void {
+test('data that makes no order is refused before anything is saved', function (Closure $data, string $refusal): void {
     $product = productInStock(5)->id;
 
-    expect(fn (): PlacedOrderData => place($data($product)))->toThrow(InvalidArgumentException::class);
+    expect(fn (): PlacedOrderData => place($data($product)))->toThrow($refusal);
     assertDatabaseCount('orders', 0);
 })->with([
-    'no items' => [fn (string $product): PlaceOrderData => cart([])],
-    'no units' => [fn (string $product): PlaceOrderData => cart([$product => 0])],
-    'bad id' => [fn (string $product): PlaceOrderData => cart([$product => 1], orderId: 'abc')],
-    'no name' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData('  '))],
-    'cash on the site' => [fn (string $product): PlaceOrderData => cart([$product => 1], method: PaymentMethod::Cash)],
-    'shipping at the counter' => [fn (string $product): PlaceOrderData => cart([$product => 1], OrderChannel::Pos, PaymentMethod::Cash, shipping: toSantoAndre())],
-    'short ZIP code' => [fn (string $product): PlaceOrderData => cart([$product => 1], shipping: toSantoAndre(zipCode: '0901'))],
-    'negative shipping' => [fn (string $product): PlaceOrderData => cart([$product => 1], shipping: toSantoAndre(-1))],
+    'no items' => [fn (string $product): PlaceOrderData => cart([]), OrderIsEmpty::class],
+    'no units' => [fn (string $product): PlaceOrderData => cart([$product => 0]), OrderQuantityRefused::class],
+    'a typing mistake' => [fn (string $product): PlaceOrderData => cart([$product => PlaceOrder::MAX_QUANTITY + 1]), OrderQuantityRefused::class],
+    'bad id' => [fn (string $product): PlaceOrderData => cart([$product => 1], orderId: 'abc'), InvalidArgumentException::class],
+    'no name' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData('  ')), TextIsBlank::class],
+    'name too long' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData(str_repeat('a', 256))), TextIsTooLong::class],
+    'cash on the site' => [fn (string $product): PlaceOrderData => cart([$product => 1], method: PaymentMethod::Cash), InvalidArgumentException::class],
+    'shipping at the counter' => [fn (string $product): PlaceOrderData => cart([$product => 1], OrderChannel::Pos, PaymentMethod::Cash, shipping: toSantoAndre()), InvalidArgumentException::class],
+    'short ZIP code' => [fn (string $product): PlaceOrderData => cart([$product => 1], shipping: toSantoAndre(zipCode: '0901')), InvalidArgumentException::class],
+    'negative shipping' => [fn (string $product): PlaceOrderData => cart([$product => 1], shipping: toSantoAndre(-1)), InvalidArgumentException::class],
 ]);
 
 test('numbers follow each other and start over every year', function (): void {

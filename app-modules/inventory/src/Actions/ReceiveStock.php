@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Inventory\Actions;
 
+use App\Support\DomainText;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Vevey\Inventory\DTOs\ReceiveStockData;
 use Vevey\Inventory\Enums\StockMovementReason;
 use Vevey\Inventory\Enums\StockOperationType;
+use Vevey\Inventory\Exceptions\StockOperationIdTaken;
+use Vevey\Inventory\Exceptions\StockOperationIsEmpty;
+use Vevey\Inventory\Exceptions\StockQuantityIsNotPositive;
 use Vevey\Inventory\Models\StockOperation;
 use Vevey\Inventory\Support\StockLedger;
 
@@ -21,7 +25,9 @@ final readonly class ReceiveStock
     public function __construct(private StockLedger $ledger) {}
 
     /**
-     * @throws InvalidArgumentException when there are no items, a quantity is not positive or the operation id is invalid or taken by a count
+     * @throws StockOperationIsEmpty|StockQuantityIsNotPositive
+     * @throws StockOperationIdTaken when the id belongs to a count
+     * @throws InvalidArgumentException when the operation id is no uuid
      */
     public function handle(ReceiveStockData $data): void
     {
@@ -32,9 +38,9 @@ final readonly class ReceiveStock
             $levels = $this->ledger->lock(array_keys($quantities));
 
             $operation = $this->ledger->openOperation($data->operationId, StockOperationType::Receipt, [
-                'document' => $data->document,
+                'document' => DomainText::optional('document', $data->document),
                 'user_id' => $data->userId,
-                'note' => $data->note,
+                'note' => DomainText::optional('note', $data->note),
             ]);
 
             if (! $operation instanceof StockOperation) {

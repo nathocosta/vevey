@@ -4,15 +4,10 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Listeners;
 
-use App\Models\User;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Vevey\Orders\Events\OrderPaidWithoutStock;
 use Vevey\Orders\Models\Order;
-use Vevey\PanelAdmin\Filament\Resources\Orders\OrderResource;
-use Vevey\PanelAdmin\Notifications\BellNotifier;
-use Vevey\Permissions\Enums\Roles;
+use Vevey\PanelAdmin\Notifications\OrderAlert;
 use Vevey\Shared\Support\CurrentOutboxMessage;
 
 /**
@@ -33,19 +28,7 @@ final class NotifyOrderPaidWithoutStock implements ShouldQueue
     public function handle(OrderPaidWithoutStock $event): void
     {
         $order = Order::query()->findOrFail($event->orderId);
-        $recipients = User::query()->role(Roles::Admin->value)->get();
 
-        $notification = Notification::make()
-            ->title(__('panel-admin::orders.alerts.paid_without_stock.title', ['number' => $order->number]))
-            ->body(__('panel-admin::orders.alerts.paid_without_stock.' . ($order->isPaidAfterCancelled() ? 'body_cancelled' : 'body')))
-            ->danger()
-            ->actions([
-                Action::make('order')
-                    ->label(__('panel-admin::orders.see_order'))
-                    ->url(OrderResource::getUrl('view', ['record' => $order->id], panel: 'admin'))
-                    ->markAsRead(),
-            ]);
-
-        BellNotifier::send($notification, $recipients, 'orders.paid_without_stock', CurrentOutboxMessage::id());
+        OrderAlert::send($order, 'paid_without_stock', CurrentOutboxMessage::id(), $order->isPaidAfterCancelled() ? 'body_cancelled' : 'body');
     }
 }

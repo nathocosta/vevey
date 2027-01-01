@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\Customers\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * The 27 Brazilian UFs (26 states and the Federal District), stored as the two letter code. An address state is one
  * of them; AddressNormalizer reads a typed " sp " as SaoPaulo and refuses anything else with InvalidAddress.
  * The color and the description follow the region.
  */
-enum BrazilianState: string implements HasColor, HasDescription, HasLabel
+enum BrazilianState: string implements HasDescription, HasLabel, HasTone
 {
     case Acre = 'AC';
     case Alagoas = 'AL';
@@ -211,36 +212,36 @@ enum BrazilianState: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Acre => 'success',
-            self::Alagoas => 'warning',
-            self::Amazonas => 'success',
-            self::Amapa => 'success',
-            self::Bahia => 'warning',
-            self::Ceara => 'warning',
-            self::DistritoFederal => 'info',
-            self::EspiritoSanto => 'primary',
-            self::Goias => 'info',
-            self::Maranhao => 'warning',
-            self::MinasGerais => 'primary',
-            self::MatoGrossoDoSul => 'info',
-            self::MatoGrosso => 'info',
-            self::Para => 'success',
-            self::Paraiba => 'warning',
-            self::Pernambuco => 'warning',
-            self::Piaui => 'warning',
-            self::Parana => 'gray',
-            self::RioDeJaneiro => 'primary',
-            self::RioGrandeDoNorte => 'warning',
-            self::Rondonia => 'success',
-            self::Roraima => 'success',
-            self::RioGrandeDoSul => 'gray',
-            self::SantaCatarina => 'gray',
-            self::Sergipe => 'warning',
-            self::SaoPaulo => 'primary',
-            self::Tocantins => 'success',
+            self::Acre => Tone::Success,
+            self::Alagoas => Tone::Warning,
+            self::Amazonas => Tone::Success,
+            self::Amapa => Tone::Success,
+            self::Bahia => Tone::Warning,
+            self::Ceara => Tone::Warning,
+            self::DistritoFederal => Tone::Info,
+            self::EspiritoSanto => Tone::Primary,
+            self::Goias => Tone::Info,
+            self::Maranhao => Tone::Warning,
+            self::MinasGerais => Tone::Primary,
+            self::MatoGrossoDoSul => Tone::Info,
+            self::MatoGrosso => Tone::Info,
+            self::Para => Tone::Success,
+            self::Paraiba => Tone::Warning,
+            self::Pernambuco => Tone::Warning,
+            self::Piaui => Tone::Warning,
+            self::Parana => Tone::Neutral,
+            self::RioDeJaneiro => Tone::Primary,
+            self::RioGrandeDoNorte => Tone::Warning,
+            self::Rondonia => Tone::Success,
+            self::Roraima => Tone::Success,
+            self::RioGrandeDoSul => Tone::Neutral,
+            self::SantaCatarina => Tone::Neutral,
+            self::Sergipe => Tone::Warning,
+            self::SaoPaulo => Tone::Primary,
+            self::Tocantins => Tone::Success,
         };
     }
 

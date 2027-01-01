@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Listeners;
 
+use App\Enums\Tone;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Vevey\Inventory\Events\StockWentNegative;
 use Vevey\PanelAdmin\Notifications\StockAlert;
@@ -26,6 +27,6 @@ final class NotifyStockWentNegative implements ShouldQueue
 
     public function handle(StockWentNegative $event): void
     {
-        StockAlert::send($event->productId, 'negative', 'danger', ['on_hand' => $event->onHand], CurrentOutboxMessage::id());
+        StockAlert::send($event->productId, 'negative', Tone::Danger, ['on_hand' => $event->onHand], CurrentOutboxMessage::id());
     }
 }

@@ -17,7 +17,7 @@
 	"extra": {
 		"laravel": {
 			"providers": [
-				"Vevey\\PanelAdmin\\Providers\\AdminPanelProvider"
+				"Vevey\\PanelAdmin\\Providers\\PanelAdminServiceProvider"
 			]
 		}
 	}

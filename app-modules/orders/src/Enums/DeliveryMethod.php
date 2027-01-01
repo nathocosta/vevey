@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Vevey\Orders\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * How the order reaches the customer (ADR 4). A pickup order has no shipping address.
  */
-enum DeliveryMethod: string implements HasColor, HasDescription, HasLabel
+enum DeliveryMethod: string implements HasDescription, HasLabel, HasTone
 {
     case Delivery = 'delivery';
     case Pickup = 'pickup';
@@ -34,11 +35,11 @@ enum DeliveryMethod: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Delivery => 'info',
-            self::Pickup => 'gray',
+            self::Delivery => Tone::Info,
+            self::Pickup => Tone::Neutral,
         };
     }
 

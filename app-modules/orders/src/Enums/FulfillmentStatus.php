@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\Orders\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * The separation and delivery side of the order status (ADR 4), apart from payment. It only walks forward, one step at a
  * time, along next(). Cancelling is not one of those steps: today only an order never paid is cancelled (CancelUnpaidOrder),
  * and from which statuses a person may cancel is still open (issue #12).
  */
-enum FulfillmentStatus: string implements HasColor, HasDescription, HasLabel
+enum FulfillmentStatus: string implements HasDescription, HasLabel, HasTone
 {
     case Pending = 'pending';
     case Preparing = 'preparing';
@@ -78,15 +79,15 @@ enum FulfillmentStatus: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Pending => 'gray',
-            self::Preparing => 'warning',
-            self::Ready => 'info',
-            self::Shipped => 'primary',
-            self::Delivered => 'success',
-            self::Cancelled => 'danger',
+            self::Pending => Tone::Neutral,
+            self::Preparing => Tone::Warning,
+            self::Ready => Tone::Info,
+            self::Shipped => Tone::Primary,
+            self::Delivered => Tone::Success,
+            self::Cancelled => Tone::Danger,
         };
     }
 

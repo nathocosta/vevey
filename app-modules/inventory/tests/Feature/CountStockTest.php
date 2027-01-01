@@ -13,6 +13,8 @@ use Vevey\Inventory\DTOs\ReceiveStockData;
 use Vevey\Inventory\DTOs\StockItemData;
 use Vevey\Inventory\Enums\StockMovementReason;
 use Vevey\Inventory\Enums\StockOperationType;
+use Vevey\Inventory\Exceptions\CountIsNegative;
+use Vevey\Inventory\Exceptions\StockOperationIdTaken;
 use Vevey\Inventory\Models\StockMovement;
 use Vevey\Inventory\Models\StockOperation;
 use Vevey\Inventory\Tests\Support\Stock;
@@ -113,7 +115,7 @@ test('a negative counted quantity is refused and nothing is recorded', function 
     Stock::receive($brigadeiro, 15);
 
     expect(fn (): string => countStock([new CountedStockItemData(productId: $brigadeiro, countedQuantity: -1)]))
-        ->toThrow(InvalidArgumentException::class, 'negative');
+        ->toThrow(CountIsNegative::class);
 
     assertDatabaseCount('stock_operations', 1);
     expect(Stock::level($brigadeiro)->on_hand)->toBe(15);
@@ -129,7 +131,7 @@ test('a count with the operation id of a receipt is refused', function (): void 
     resolve(ReceiveStock::class)->handle(new ReceiveStockData($receipt, null, [new StockItemData($brigadeiro, 20)]));
 
     expect(fn (): string => countStock([new CountedStockItemData($brigadeiro, 14)], $receipt))
-        ->toThrow(InvalidArgumentException::class, 'already a receipt');
+        ->toThrow(StockOperationIdTaken::class);
 
     expect(StockMovement::query()->where('reason', StockMovementReason::Adjustment)->exists())->toBeFalse();
 });

@@ -17,6 +17,7 @@ use Vevey\Inventory\DTOs\StockItemData;
 use Vevey\Inventory\Enums\StockMovementReason;
 use Vevey\Inventory\Enums\StockReservationStatus;
 use Vevey\Inventory\Events\StockWentNegative;
+use Vevey\Inventory\Exceptions\StockQuantityIsNotPositive;
 use Vevey\Inventory\Models\StockMovement;
 use Vevey\Inventory\Models\StockReservation;
 use Vevey\Inventory\Support\StockLedger;
@@ -91,7 +92,7 @@ test('a counter sale with a quantity that is not positive is refused', function 
     $brigadeiro = Product::factory()->create()->id;
 
     expect(fn () => Stock::sellAtTheCounter(Order::factory()->create()->id, $brigadeiro, 0))
-        ->toThrow(InvalidArgumentException::class, 'positive');
+        ->toThrow(StockQuantityIsNotPositive::class);
 
     assertDatabaseCount('stock_movements', 0);
 });

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Vevey\Customers\Actions;
 
+use App\Exceptions\TextIsBlank;
+use App\Exceptions\TextIsTooLong;
+use App\Support\DomainText;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 use Vevey\Customers\DTOs\ContactItemData;
 use Vevey\Customers\DTOs\CustomerData;
 use Vevey\Customers\DTOs\RegisterCustomerData;
@@ -15,6 +17,7 @@ use Vevey\Customers\Exceptions\ContactAlreadyInUse;
 use Vevey\Customers\Exceptions\CustomerAlreadyRegistered;
 use Vevey\Customers\Exceptions\InvalidContact;
 use Vevey\Customers\Exceptions\InvalidCpf;
+use Vevey\Customers\Exceptions\LoginNeedsEmail;
 use Vevey\Customers\Models\Customer;
 use Vevey\Customers\Support\ContactNormalizer;
 
@@ -30,14 +33,15 @@ final class RegisterCustomer
      * @throws CustomerAlreadyRegistered when the CPF or the email belongs to a customer, deleted ones included
      * @throws ContactAlreadyInUse when a contact is active for another customer
      * @throws InvalidContact|InvalidCpf
-     * @throws InvalidArgumentException when a password comes without an email
+     * @throws LoginNeedsEmail when a password comes without an email
+     * @throws TextIsBlank|TextIsTooLong
      */
     public function handle(RegisterCustomerData $data): CustomerData
     {
         $cpf = filled($data->cpf) ? ContactNormalizer::cpf($data->cpf) : null;
         $email = filled($data->email) ? ContactNormalizer::email($data->email) : null;
 
-        throw_if($data->password !== null && $email === null, InvalidArgumentException::class, 'A store login needs an email besides the password.');
+        throw_if($data->password !== null && $email === null, LoginNeedsEmail::class);
         $contacts = $this->uniqueContacts($data->contacts, $email);
 
         try {
@@ -46,7 +50,7 @@ final class RegisterCustomer
                 $this->ensureNotRegistered('email', $email);
 
                 $customer = Customer::query()->create([
-                    'name' => $data->name,
+                    'name' => DomainText::required('name', $data->name),
                     'cpf' => $cpf,
                     'email' => $email,
                     'password' => $data->password,

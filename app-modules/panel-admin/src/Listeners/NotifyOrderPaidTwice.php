@@ -4,15 +4,11 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Listeners;
 
-use App\Models\User;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Vevey\Orders\Models\Order;
-use Vevey\PanelAdmin\Filament\Resources\Orders\OrderResource;
-use Vevey\PanelAdmin\Notifications\BellNotifier;
+use Vevey\PanelAdmin\Features\Sales\Orders\Support\PaidTwice;
+use Vevey\PanelAdmin\Notifications\OrderAlert;
 use Vevey\Payments\Events\PaymentConfirmed;
-use Vevey\Permissions\Enums\Roles;
 
 /**
  * Two charges of the same order were paid before the second could be cancelled (ADR 1). Tells the owner, who refunds one of
@@ -33,21 +29,8 @@ final class NotifyOrderPaidTwice implements ShouldQueue
     {
         $order = Order::query()->find($event->orderId);
 
-        if (! $order instanceof Order || ! OrderResource::isPaidTwice($order)) {
-            return;
+        if ($order instanceof Order && PaidTwice::isTrueFor($order)) {
+            OrderAlert::send($order, 'paid_twice', $order->id);
         }
-
-        $notification = Notification::make()
-            ->title(__('panel-admin::orders.alerts.paid_twice.title', ['number' => $order->number]))
-            ->body(__('panel-admin::orders.alerts.paid_twice.body'))
-            ->danger()
-            ->actions([
-                Action::make('order')
-                    ->label(__('panel-admin::orders.see_order'))
-                    ->url(OrderResource::getUrl('view', ['record' => $order->id], panel: 'admin'))
-                    ->markAsRead(),
-            ]);
-
-        BellNotifier::send($notification, User::query()->role(Roles::Admin->value)->get(), 'orders.paid_twice', $order->id);
     }
 }

@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\Payments\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * How the customer pays (decided 2026-12-20). Online the site charges Pix and credit card through the provider; debit
  * card and cash exist only at the counter, where every method is a manual payment (card means the card machine). No boleto: it settles in days and a stock
  * reservation lasts minutes.
  */
-enum PaymentMethod: string implements HasColor, HasDescription, HasLabel
+enum PaymentMethod: string implements HasDescription, HasLabel, HasTone
 {
     case Pix = 'pix';
     case CreditCard = 'credit_card';
@@ -58,13 +59,13 @@ enum PaymentMethod: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Pix => 'success',
-            self::CreditCard => 'info',
-            self::DebitCard => 'primary',
-            self::Cash => 'gray',
+            self::Pix => Tone::Success,
+            self::CreditCard => Tone::Info,
+            self::DebitCard => Tone::Primary,
+            self::Cash => Tone::Neutral,
         };
     }
 

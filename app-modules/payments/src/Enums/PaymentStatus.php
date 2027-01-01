@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace Vevey\Payments\Enums;
 
-use Filament\Support\Colors\Color;
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 
 /**
  * Where a charge stands. It moves only along canMoveTo(), and only from what the provider answers to a query.
  * Failed, expired and cancelled charges may still turn paid when the provider says so (decided 2026-12-20): the money
  * came in.
  */
-enum PaymentStatus: string implements HasColor, HasDescription, HasLabel
+enum PaymentStatus: string implements HasDescription, HasLabel, HasTone
 {
     case Pending = 'pending';
     case Paid = 'paid';
@@ -109,19 +109,16 @@ enum PaymentStatus: string implements HasColor, HasDescription, HasLabel
         };
     }
 
-    /**
-     * @return string|array<int, string>
-     */
-    public function getColor(): string|array
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::Pending => 'warning',
-            self::Paid => 'success',
-            self::Failed => 'danger',
-            self::Expired => 'gray',
-            self::Cancelled => Color::Purple,
-            self::PartiallyRefunded => Color::Teal,
-            self::Refunded => 'info',
+            self::Pending => Tone::Warning,
+            self::Paid => Tone::Success,
+            self::Failed => Tone::Danger,
+            self::Expired => Tone::Neutral,
+            self::Cancelled => Tone::Neutral,
+            self::PartiallyRefunded => Tone::Primary,
+            self::Refunded => Tone::Info,
         };
     }
 

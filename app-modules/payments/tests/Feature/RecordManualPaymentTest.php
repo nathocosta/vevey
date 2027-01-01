@@ -8,6 +8,7 @@ use Vevey\Payments\Enums\PaymentMethod;
 use Vevey\Payments\Enums\PaymentProvider;
 use Vevey\Payments\Enums\PaymentStatus;
 use Vevey\Payments\Events\PaymentConfirmed;
+use Vevey\Payments\Exceptions\AmountIsNotPositive;
 use Vevey\Payments\Exceptions\OrderAlreadyPaid;
 use Vevey\Payments\Models\Payment;
 use Vevey\Payments\Tests\Support\Charges;
@@ -32,7 +33,7 @@ test('a counter payment is born paid, with no provider, and is announced like an
 })->with(PaymentMethod::cases());
 
 test('a counter payment must be of a positive amount', function (): void {
-    expect(fn (): ChargeData => Charges::atTheCounter(Order::factory()->create()->id, brl(0)))->toThrow(InvalidArgumentException::class);
+    expect(fn (): ChargeData => Charges::atTheCounter(Order::factory()->create()->id, brl(0)))->toThrow(AmountIsNotPositive::class);
 
     assertDatabaseCount('payments', 0);
 });

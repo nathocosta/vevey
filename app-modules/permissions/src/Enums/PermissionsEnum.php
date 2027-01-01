@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Vevey\Permissions\Enums;
 
-use Filament\Support\Contracts\HasColor;
-use Filament\Support\Contracts\HasDescription;
-use Filament\Support\Contracts\HasLabel;
+use App\Contracts\Enums\HasDescription;
+use App\Contracts\Enums\HasLabel;
+use App\Contracts\Enums\HasTone;
+use App\Enums\Tone;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Str;
 
-enum PermissionsEnum: string implements HasColor, HasDescription, HasLabel
+enum PermissionsEnum: string implements HasDescription, HasLabel, HasTone
 {
     case View = 'view';
     case ViewAny = 'view_any';
@@ -71,15 +72,15 @@ enum PermissionsEnum: string implements HasColor, HasDescription, HasLabel
     /**
      * Impact ramps light to red: reading is lightest, permanent deletion is red.
      */
-    public function getColor(): string
+    public function getTone(): Tone
     {
         return match ($this) {
-            self::ViewAny, self::View => 'gray',
-            self::Create => 'success',
-            self::Update => 'info',
-            self::Restore => 'primary',
-            self::Delete => 'warning',
-            self::ForceDelete => 'danger',
+            self::ViewAny, self::View => Tone::Neutral,
+            self::Create => Tone::Success,
+            self::Update => Tone::Info,
+            self::Restore => Tone::Primary,
+            self::Delete => Tone::Warning,
+            self::ForceDelete => Tone::Danger,
         };
     }
 

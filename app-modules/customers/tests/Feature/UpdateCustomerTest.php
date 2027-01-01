@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\TextIsBlank;
+use App\Exceptions\TextIsTooLong;
 use Vevey\Customers\Actions\UpdateCustomer;
 use Vevey\Customers\DTOs\UpdateCustomerData;
 use Vevey\Customers\Exceptions\CustomerAlreadyRegistered;
@@ -45,3 +47,13 @@ test('a deleted customer is not changed until restored', function (): void {
         ->toThrow(CustomerIsDeleted::class)
         ->and($customer->fresh()?->name)->toBe('Bruno');
 });
+
+test('a name that is blank or longer than its column is refused', function (string $name, string $refusal): void {
+    $customer = Customer::factory()->create(['name' => 'Carla']);
+
+    expect(fn () => resolve(UpdateCustomer::class)->handle(new UpdateCustomerData($customer->id, $name)))->toThrow($refusal)
+        ->and($customer->fresh()?->name)->toBe('Carla');
+})->with([
+    'blank' => ['  ', TextIsBlank::class],
+    'too long' => [str_repeat('a', 256), TextIsTooLong::class],
+]);

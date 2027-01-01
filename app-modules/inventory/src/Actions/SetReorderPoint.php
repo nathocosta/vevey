@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Vevey\Inventory\Actions;
 
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 use Vevey\Inventory\Events\StockBelowReorderPoint;
+use Vevey\Inventory\Exceptions\ReorderPointIsNegative;
 use Vevey\Inventory\Support\StockLedger;
 use Vevey\Shared\Actions\PublishToOutbox;
 
@@ -23,11 +23,11 @@ final readonly class SetReorderPoint
     ) {}
 
     /**
-     * @throws InvalidArgumentException when the reorder point is negative
+     * @throws ReorderPointIsNegative
      */
     public function handle(string $productId, ?int $reorderPoint): void
     {
-        throw_if($reorderPoint !== null && $reorderPoint < 0, InvalidArgumentException::class, 'A reorder point cannot be negative.');
+        throw_if($reorderPoint !== null && $reorderPoint < 0, ReorderPointIsNegative::class, $reorderPoint);
 
         DB::transaction(function () use ($productId, $reorderPoint): void {
             $level = $this->ledger->lock([$productId])[$productId];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vevey\PanelAdmin\Listeners;
 
+use App\Enums\Tone;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Vevey\Inventory\Events\StockBelowReorderPoint;
 use Vevey\PanelAdmin\Notifications\StockAlert;
@@ -26,6 +27,6 @@ final class NotifyStockBelowReorderPoint implements ShouldQueue
 
     public function handle(StockBelowReorderPoint $event): void
     {
-        StockAlert::send($event->productId, 'below_reorder_point', 'warning', ['on_hand' => $event->onHand, 'reorder_point' => $event->reorderPoint], CurrentOutboxMessage::id());
+        StockAlert::send($event->productId, 'below_reorder_point', Tone::Warning, ['on_hand' => $event->onHand, 'reorder_point' => $event->reorderPoint], CurrentOutboxMessage::id());
     }
 }

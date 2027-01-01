@@ -71,6 +71,20 @@ jobs:
           composer-options: ${{ steps.setup.outputs.COMPOSER_FLAGS }}
           custom-cache-key: ${{ steps.cache.outputs.key }}
 
+  audit:
+    name: Perform Composer Audit
+    needs: [setup]
+    if: ${{ !github.event.pull_request.draft }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_audit.yml
+    with:
+      CACHE_KEY: ${{ needs.setup.outputs.CACHE_KEY }}
+      COMPOSER_FLAGS: ${{ needs.setup.outputs.COMPOSER_FLAGS }}
+      PHP_EXTENSIONS: ${{ needs.setup.outputs.PHP_EXTENSIONS }}
+      PHP_INI_PROPERTIES: ${{ needs.setup.outputs.PHP_INI_PROPERTIES }}
+      PHP_VERSION: ${{ needs.setup.outputs.PHP_VERSION }}
+
   pint:
     name: Perform Pint format
     needs: [setup]
@@ -78,6 +92,20 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/_pint.yml
+    with:
+      CACHE_KEY: ${{ needs.setup.outputs.CACHE_KEY }}
+      COMPOSER_FLAGS: ${{ needs.setup.outputs.COMPOSER_FLAGS }}
+      PHP_EXTENSIONS: ${{ needs.setup.outputs.PHP_EXTENSIONS }}
+      PHP_INI_PROPERTIES: ${{ needs.setup.outputs.PHP_INI_PROPERTIES }}
+      PHP_VERSION: ${{ needs.setup.outputs.PHP_VERSION }}
+
+  frontend:
+    name: Perform Frontend Check
+    needs: [setup]
+    if: ${{ !github.event.pull_request.draft }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_frontend.yml
     with:
       CACHE_KEY: ${{ needs.setup.outputs.CACHE_KEY }}
       COMPOSER_FLAGS: ${{ needs.setup.outputs.COMPOSER_FLAGS }}

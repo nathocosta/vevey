@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Vevey\Catalog\Models;
 
-use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -18,11 +17,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Vevey\Catalog\Database\Factories\CategoryFactory;
+use Vevey\Catalog\Exceptions\CategoryNestingRefused;
 use Vevey\Catalog\Policies\CategoryPolicy;
 
 /**
  * Categories have one level of nesting: a parent is a top-level category, and a category with subcategories has no parent.
- * The panel only offers valid parents; saving enforces it for any other caller (seeders, other code).
+ * Saving enforces it for every caller.
  *
  * @property string $id
  * @property string|null $parent_id
@@ -73,16 +73,7 @@ final class Category extends Model
     }
 
     /**
-     * A category can be deleted only when no product and no subcategory points to it,
-     * so deleting never unlinks products silently.
-     */
-    public function isInUse(): bool
-    {
-        return $this->products()->exists() || $this->children()->exists();
-    }
-
-    /**
-     * @throws DomainException when the parent would create a second level of nesting
+     * @throws CategoryNestingRefused when the parent would create a second level of nesting
      */
     public function ensureOneLevelOfNesting(): void
     {
@@ -90,11 +81,11 @@ final class Category extends Model
             return;
         }
 
-        throw_if($this->parent_id === $this->id, DomainException::class, 'A category cannot be its own parent.');
+        throw_if($this->parent_id === $this->id, CategoryNestingRefused::ownParent());
 
-        throw_if(self::query()->whereKey($this->parent_id)->whereNotNull('parent_id')->exists(), DomainException::class, 'A subcategory cannot be a parent: categories have one level of nesting.');
+        throw_if(self::query()->whereKey($this->parent_id)->whereNotNull('parent_id')->exists(), CategoryNestingRefused::parentIsSubcategory());
 
-        throw_if($this->exists && $this->children()->exists(), DomainException::class, 'A category with subcategories cannot get a parent: categories have one level of nesting.');
+        throw_if($this->exists && $this->children()->exists(), CategoryNestingRefused::hasSubcategories());
     }
 
     protected static function booted(): void

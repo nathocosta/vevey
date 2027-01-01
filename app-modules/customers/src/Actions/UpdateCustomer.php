@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Vevey\Customers\Actions;
 
+use App\Exceptions\TextIsBlank;
+use App\Exceptions\TextIsTooLong;
+use App\Support\DomainText;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Vevey\Customers\DTOs\CustomerData;
@@ -24,6 +27,7 @@ final class UpdateCustomer
     /**
      * @throws CustomerAlreadyRegistered when the CPF belongs to another customer, deleted ones included
      * @throws CustomerIsDeleted|InvalidCpf
+     * @throws TextIsBlank|TextIsTooLong
      */
     public function handle(UpdateCustomerData $data): CustomerData
     {
@@ -35,7 +39,7 @@ final class UpdateCustomer
 
                 $this->ensureCpfAvailable($customer, $cpf);
 
-                $customer->update(['name' => $data->name, 'cpf' => $cpf]);
+                $customer->update(['name' => DomainText::required('name', $data->name), 'cpf' => $cpf]);
 
                 return CustomerData::fromModel($customer->loadMissing('identities'));
             });

@@ -112,14 +112,14 @@ final class Payment extends Model
     }
 
     /**
-     * Money came in and was not all given back: paid or partially refunded.
+     * Money came in once, even if all of it went back since.
      *
      * @param  Builder<Payment>  $query
      */
     #[Scope]
-    protected function paid(Builder $query): void
+    protected function everPaid(Builder $query): void
     {
-        $query->whereIn('status', [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded]);
+        $query->whereIn('status', [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded]);
     }
 
     /**

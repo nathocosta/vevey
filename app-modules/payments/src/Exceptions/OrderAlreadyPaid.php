@@ -7,7 +7,8 @@ namespace Vevey\Payments\Exceptions;
 use DomainException;
 
 /**
- * A charge was asked for an order that already has a paid payment: nothing is opened, so the customer cannot pay twice.
+ * A charge was asked for an order that was already paid, even if refunded since: nothing is opened, so the customer
+ * cannot pay twice.
  */
 final class OrderAlreadyPaid extends DomainException
 {

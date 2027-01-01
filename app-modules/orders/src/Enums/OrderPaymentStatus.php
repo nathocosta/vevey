@@ -8,6 +8,7 @@ use Filament\Support\Colors\Color;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasDescription;
 use Filament\Support\Contracts\HasLabel;
+use Illuminate\Support\Arr;
 use Vevey\Payments\Enums\PaymentStatus;
 
 /**
@@ -77,7 +78,7 @@ enum OrderPaymentStatus: string implements HasColor, HasDescription, HasLabel
             $any(PaymentStatus::PartiallyRefunded) => self::PartiallyRefunded,
             $any(PaymentStatus::Refunded) => self::Refunded,
             $any(PaymentStatus::Pending), $closed === [] => self::Pending,
-            array_last($closed)->isExpired() => self::Expired,
+            Arr::last($closed)->isExpired() => self::Expired,
             default => self::Failed,
         };
     }

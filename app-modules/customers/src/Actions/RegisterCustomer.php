@@ -13,6 +13,7 @@ use Vevey\Customers\DTOs\ContactItemData;
 use Vevey\Customers\DTOs\CustomerData;
 use Vevey\Customers\DTOs\RegisterCustomerData;
 use Vevey\Customers\Enums\ContactType;
+use Vevey\Customers\Events\CustomerRegistered;
 use Vevey\Customers\Exceptions\ContactAlreadyInUse;
 use Vevey\Customers\Exceptions\CustomerAlreadyRegistered;
 use Vevey\Customers\Exceptions\InvalidContact;
@@ -20,6 +21,7 @@ use Vevey\Customers\Exceptions\InvalidCpf;
 use Vevey\Customers\Exceptions\LoginNeedsEmail;
 use Vevey\Customers\Models\Customer;
 use Vevey\Customers\Support\ContactNormalizer;
+use Vevey\Shared\Actions\PublishToOutbox;
 
 /**
  * Registers a customer with their contacts in one transaction, with or without store login (ADR 7). The login email
@@ -27,8 +29,10 @@ use Vevey\Customers\Support\ContactNormalizer;
  * When another registration takes the same CPF or email at the same moment, the database unique index decides and the
  * loser still gets CustomerAlreadyRegistered.
  */
-final class RegisterCustomer
+final readonly class RegisterCustomer
 {
+    public function __construct(private PublishToOutbox $outbox) {}
+
     /**
      * @throws CustomerAlreadyRegistered when the CPF or the email belongs to a customer, deleted ones included
      * @throws ContactAlreadyInUse when a contact is active for another customer
@@ -59,6 +63,8 @@ final class RegisterCustomer
                 foreach ($contacts as $contact) {
                     $customer->addContact($contact['type'], $contact['value'], $data->source);
                 }
+
+                $this->outbox->handle(new CustomerRegistered($customer->id));
 
                 return CustomerData::fromModel($customer->load('identities'));
             });

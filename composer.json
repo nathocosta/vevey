@@ -27,6 +27,7 @@
         "vevey/inventory": "*",
         "vevey/orders": "*",
         "vevey/panel-admin": "*",
+        "vevey/panel-site": "*",
         "vevey/payments": "*",
         "vevey/permissions": "*",
         "vevey/shared": "*"

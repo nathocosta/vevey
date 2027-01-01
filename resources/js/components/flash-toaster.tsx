@@ -1,6 +1,7 @@
 import { Toaster } from '@/components/ui/sonner';
 import { router } from '@inertiajs/react';
 import { useEffect } from 'react';
+import type { ComponentProps } from 'react';
 import { toast } from 'sonner';
 
 const SHOW = {
@@ -13,7 +14,7 @@ const SHOW = {
 } as const;
 
 /** What the server says after a write. Something refused stays until the person closes it. */
-export function FlashToaster() {
+export function FlashToaster({ theme }: Pick<ComponentProps<typeof Toaster>, 'theme'>) {
     useEffect(
         () =>
             router.on('flash', (event) => {
@@ -37,6 +38,7 @@ export function FlashToaster() {
 
     return (
         <Toaster
+            {...(theme && { theme })}
             position="bottom-center"
             className="font-sans"
             closeButton

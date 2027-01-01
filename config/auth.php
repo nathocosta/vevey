@@ -110,6 +110,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // One day, not one hour: the staff registers a customer who may only read the email at home (ADR 7).
+        'customers' => [
+            'provider' => 'customers',
+            'table' => 'customer_password_tokens',
+            'expire' => 60 * 24,
+            'throttle' => 0,
+        ],
     ],
 
     /*

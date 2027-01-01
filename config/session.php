@@ -230,4 +230,18 @@ return [
 
     'serialization' => 'json',
 
+    /*
+    |--------------------------------------------------------------------------
+    | Session Blocking
+    |--------------------------------------------------------------------------
+    |
+    | Requests of the same session run one at a time. Each one writes the whole
+    | session back, so two at once would lose what the first wrote: a product
+    | put in the cart while the next page was being prefetched. The locks are
+    | kept in the default cache store, which all the servers must share.
+    |
+    */
+
+    'block' => true,
+
 ];

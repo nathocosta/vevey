@@ -21,7 +21,7 @@ final class TypeScriptTransformerServiceProvider extends TypeScriptTransformerAp
             ->outputDirectory(resource_path('js/generated'))
             ->extension(new LaravelDataTypeScriptTransformerExtension)
             ->transformer(EnumTransformer::class)
-            ->transformDirectories(app_path('Data'), app_path('Enums'), base_path('app-modules/panel-admin/src'))
+            ->transformDirectories(app_path('Data'), app_path('Enums'), base_path('app-modules/panel-admin/src'), base_path('app-modules/panel-site/src'))
             ->writer(new GlobalNamespaceWriter('types.d.ts'));
     }
 }

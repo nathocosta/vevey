@@ -391,4 +391,178 @@ email: string,
 }
 }
 }
+namespace PanelSite {
+namespace Features {
+namespace Account {
+namespace Orders {
+namespace Data {
+export type OrderStepData = {
+label: string,
+at: string | null,
+isDone: boolean,
+isCurrent: boolean,
+};
+export type PixData = {
+code: string | null,
+expiresAt: string | null,
+};
+export type SiteOrderDetailData = {
+id: string,
+number: string,
+createdAt: string | null,
+situation: App.Data.Support.OptionData,
+note: string,
+steps: Vevey.PanelSite.Features.Account.Orders.Data.OrderStepData[],
+items: Vevey.PanelSite.Features.Account.Orders.Data.SiteOrderItemData[],
+shippingCents: number,
+discountCents: number,
+totalCents: number,
+pix: Vevey.PanelSite.Features.Account.Orders.Data.PixData | null,
+paymentMethod: string | null,
+paidAt: string | null,
+isPickup: boolean,
+address: string | null,
+trackingCode: string | null,
+mayStillBePaid: boolean,
+canCancel: boolean,
+onlyShopCancels: boolean,
+};
+export type SiteOrderItemData = {
+id: string,
+name: string,
+imageUrl: string | null,
+color: string | null,
+quantity: number,
+unitPriceCents: number,
+totalCents: number,
+slug: string | null,
+};
+export type SiteOrderRowData = {
+id: string,
+number: string,
+createdAt: string | null,
+situation: App.Data.Support.OptionData,
+note: string,
+canPay: boolean,
+totalCents: number,
+items: Vevey.PanelSite.Features.Account.Orders.Data.SiteOrderItemData[],
+};
+}
+namespace Enums {
+export type OrderSituation = 'awaiting_payment' | 'payment_late' | 'payment_refused' | 'under_review' | 'received' | 'preparing' | 'ready_for_pickup' | 'ready_to_ship' | 'shipped' | 'picked_up' | 'delivered' | 'refunded' | 'cancelled';
+}
+}
+namespace Profile {
+namespace Data {
+export type ProfileData = {
+name: string,
+email: string,
+phone: string,
+};
+}
+}
+}
+namespace Catalog {
+namespace Home {
+namespace Data {
+export type PartyColorData = {
+slug: string,
+name: string,
+};
+}
+}
+namespace Products {
+namespace Data {
+export type AttributeLineData = {
+name: string,
+value: string,
+};
+export type ColorSiblingData = {
+productSlug: string,
+color: string,
+colorName: string,
+};
+export type FacetData = {
+slug: string,
+name: string,
+options: App.Data.Support.OptionData[],
+};
+export type ProductDetailData = {
+id: string,
+slug: string,
+name: string,
+sku: string,
+description: string | null,
+priceCents: number,
+oldPriceCents: number | null,
+imageUrls: string[],
+color: string | null,
+colorName: string | null,
+attributes: Vevey.PanelSite.Features.Catalog.Products.Data.AttributeLineData[],
+colors: Vevey.PanelSite.Features.Catalog.Products.Data.ColorSiblingData[],
+available: number,
+};
+}
+}
+}
+namespace Sales {
+namespace Cart {
+namespace Data {
+export type CartData = {
+lines: Vevey.PanelSite.Features.Sales.Cart.Data.CartLineData[],
+totalCents: number,
+canCheckOut: boolean,
+};
+export type CartLineData = {
+productId: string,
+slug: string,
+name: string,
+imageUrl: string | null,
+color: string | null,
+quantity: number,
+unitPriceCents: number,
+totalCents: number,
+available: number,
+isForSale: boolean,
+};
+}
+}
+namespace Checkout {
+namespace Data {
+export type BuyerFormData = {
+name: string,
+email: string,
+phone: string,
+};
+}
+}
+}
+}
+namespace Shared {
+namespace Data {
+export type ProductCardData = {
+id: string,
+slug: string,
+name: string,
+priceCents: number,
+oldPriceCents: number | null,
+imageUrl: string | null,
+color: string | null,
+isAvailable: boolean,
+};
+export type StoreCategoryData = {
+slug: string,
+name: string,
+group: string | null,
+groupSlug: string | null,
+};
+export type StoreData = {
+categories: Vevey.PanelSite.Shared.Data.StoreCategoryData[],
+cartCount: number,
+customerName: string | null,
+minutesToPay: number,
+};
+}
+}
+}
 }

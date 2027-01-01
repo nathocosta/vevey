@@ -454,12 +454,17 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
   status. O caminho é `pending → preparing → ready → shipped → delivered`, com retirada indo de `ready` para `delivered`, um
   passo por vez e sem volta. Só anda o pedido pago e com o estoque baixado; o que já foi enviado pode ser marcado como
   entregue mesmo se estornado no caminho. Permissão: `update_orders` (Admin, Atendente e Logística). Cancelar não é um
-  desses passos: de quais estados uma pessoa pode cancelar fica para a issue #12.
+  desses passos: quem da equipe cancela, e de quais estados, fica para a issue #12.
+- **O cliente cancela o próprio pedido enquanto não pagou** (implementado em 2027-01-01): `CancelOrderForBuyer` pede o
+  cancelamento das cobranças ao provedor antes de cancelar; se ele disser pago, recusa com `CancellationRefused`. Sem
+  resposta, cancela mesmo assim, como no Pix vencido. Solta a reserva e grava o histórico. Pedido pago não é cancelado pela
+  loja online: é estorno, que só o Admin faz (ADR 1).
 - **Pix vencido cancela o pedido** (decidido e implementado em 2027-01-01): `orders:cancel-unpaid`, a cada minuto, cancela o
   pedido não pago 10 minutos depois de o Pix vencer (40 da criação), a folga para o aviso atrasado do provedor. Antes de
   cancelar, `CancelUnpaidOrder` consulta o provedor uma última vez; se ele disser pago, não cancela. Sem resposta, cancela
   mesmo assim. Solta a reserva e grava o histórico. Para comprar de novo, o cliente faz outro pedido. Não vale para cartão,
-  cuja cobrança não vence.
+  cuja cobrança não vence. **Pedido sem cobrança nenhuma** (o provedor falhou, ou não há provedor) é cancelado no mesmo prazo.
+  Nunca vale para o balcão.
 - `orders.delivery_method`: `delivery`, `pickup`.
 - Timestamps de transição: `paid_at`, `shipped_at`, `delivered_at`, `cancelled_at`.
 - `orders.number` gravado (ex. `VV-2026-000123`), não derivado do id. Sequência por ano, na tabela `order_number_counters`:
@@ -469,14 +474,16 @@ pode ter saldo em vários locais. Produto também terá `barcode` (EAN) opcional
     cliente tem 30 minutos para pagar, contados da criação, e a reserva dura 40 (ADR 2).
   - Balcão: nasce `paid` e `delivered`, com a baixa do estoque e o pagamento na mesma transação (ADR 5).
   - **O id do pedido vem de quem chama**, gerado ao abrir a tela. Reenviar os mesmos dados devolve o mesmo pedido e a mesma
-    cobrança; reenviar com qualquer dado diferente é recusado (`OrderAlreadyPlaced`), e a tela começa outro pedido.
+    cobrança, e cria a cobrança se ela faltou na primeira vez; reenviar com qualquer dado diferente é recusado (`OrderAlreadyPlaced`), e a tela começa outro pedido.
   - O preço é o do catálogo na hora de gravar. O frete é informado por quem chama. O desconto é zero até cupom e
     desconto no Pix serem decididos.
   - **Preço mudou entre o carrinho e a confirmação** (decidido e implementado em 2027-01-01): o site manda o total que o
     cliente viu (`expectedTotal`). Se não for o atual, para mais ou para menos, o pedido é recusado (`PriceChanged`, com o
     novo total) e o cliente confirma de novo. No balcão vale o preço atual.
 - `orders.customer_id` **nullable**; pedido guarda snapshot do cliente (`customer_name`, `customer_email`,
-  `customer_phone`). Visitante e WhatsApp não geram conta fake.
+  `customer_phone`). Balcão e WhatsApp podem vender sem cliente e não geram conta fake.
+- **No site só compra quem entrou na conta** (decidido e implementado em 2027-01-01): `PlaceOrder` recusa pedido do site sem
+  `customer_id` (`CustomerAccountRequired`). Ver a loja e montar a sacola seguem abertos a todos.
 - Endereço de entrega é snapshot no pedido (`shipping_*`); `pickup` não tem endereço.
 - `order_status_histories` gravada pela aplicação (não por trigger), na transação da mudança: qual dos dois status, de, para e
   quem fez (vazio quando foi o cliente ou um aviso de pagamento).
@@ -553,17 +560,19 @@ join products p on p.id = avp.product_id and p.is_active
 group by a.name, av.value order by 1, 2;
 ```
 
-**Busca por texto é outra ferramenta.** Coluna gerada `products.search_vector` (`tsvector` em português de nome e
+**Busca por texto é outra ferramenta.** (Os detalhes deste parágrafo foram substituídos pela ADR 9 em 2027-01-01.) Coluna gerada `products.search_vector` (`tsvector` em português de nome e
 descrição, com `coalesce`, porque `to_tsvector(null)` anula o vetor inteiro e esconderia produto sem descrição) e índice
 GIN sobre ela. No Eloquent, o scope `Product::search($termo)` usa `whereFullText('search_vector', ..., ['vector' => true,
 'mode' => 'websearch'])` e também acha SKU e código de barras por igualdade. Painel (tabela e busca global) passa por
 esse scope. Nunca `ILIKE`. Coluna gerada e CHECK de preço só existem no Postgres; por isso a CI roda os testes contra
-Postgres (o SQLite local pula os testes que dependem deles). **Limitações conhecidas e em aberto: ver ADR 9.**
+Postgres (o SQLite local pula os testes que dependem deles). **Limitações resolvidas na ADR 9.**
 
 **Consequências.** Novo atributo é uma linha no painel, sem migration. Eloquent: `Product belongsToMany
 AttributeValue`, `AttributeValue belongsTo Attribute`; filtro vira `whereHas` por atributo marcado. Filament: um
 `Select` múltiplo por atributo no produto e um resource simples de atributos/valores. O "seletor de variações"
-vira navegação entre produtos irmãos, se um dia for pedido.
+vira navegação entre produtos irmãos. **Feito na loja em 2027-01-01:** a página do produto leva às outras cores. Como nada
+no catálogo liga esses produtos, eles são achados pelo nome: mesma categoria e nomes que só diferem na cor. Um nome escrito
+de outro jeito fica de fora.
 
 ---
 
@@ -610,10 +619,12 @@ custom. Se um dia houver "login por WhatsApp", a identidade vira credencial como
   brasileiro (DDD + 8 ou 9 dígitos) e vira E.164 `+55...`; com `+55` passa pela mesma validação; com outro código de
   país é aceito como foi digitado. Instagram é guardado sem `@` e em minúsculas.
 - **Email de login também é contato:** o cadastro com `customers.email` cria uma identidade `email` com o mesmo valor.
-  Trocar o email de login é tarefa do `panel-site`, que também decide quando um email de contato vira login.
+  **Trocar o email de login foi adiado** (2027-01-01): a loja só mostra o email. Quando um email de contato vira login está
+  decidido abaixo.
 - **CPF e email únicos incluindo clientes excluídos:** os uniques parciais ignoram `deleted_at`, para a atendente
   restaurar o cliente em vez de cadastrar outro. Excluir o cliente não aposenta as identidades dele.
-- **`customers.email_verified_at`** existe desde já, para o `MustVerifyEmail` do `panel-site`.
+- **`customers.email_verified_at`** existe desde já. Só o link de senha o preenche. **Exigir a confirmação
+  (`MustVerifyEmail`) de quem cria a conta no site foi adiado** (2027-01-01).
 - **Busca de cliente no painel:** nome por `ILIKE`, CPF exato e contatos (aposentados inclusive) pelo valor
   normalizado. O "nunca `ILIKE`" da ADR 6 vale para a busca de produto; a lista de clientes é pequena e a busca por nome
   é só apoio à busca por contato.
@@ -628,8 +639,16 @@ custom. Se um dia houver "login por WhatsApp", a identidade vira credencial como
   (cast no model), sem CHECK no banco.
 - **RBAC:** Administrador gerencia e restaura clientes; Atendente cadastra e edita clientes, contatos e endereços, mas
   não apaga nada; Logística só lê, pela página de visualização do cliente. Ninguém apaga identidade (é aposentada).
-- **Adiado para o `panel-site`:** policy de dono (o cliente só vê os próprios dados; a `ModelPolicy` atual é tipada
-  para `User`), password broker `passwords.customers` e passar o email para minúsculas antes do `Auth::attempt`.
+- **O cliente só vê o que é dele** (feito no `panel-site` em 2027-01-01): por consulta, não por policy de dono. Os pedidos
+  saem de `CustomerOrders`, que só enxerga os do cliente da sessão, e os dados da conta são sempre os do próprio cliente. O
+  pedido de outra pessoa responde 404, igual a um que não existe. O email vai para minúsculas antes do login.
+- **Trocar a senha encerra a conta nos outros aparelhos** (2027-01-01): `EndSessionsOfOldPassword`. O login da equipe no
+  mesmo navegador continua. Também cancela um link de senha já enviado.
+- **Criar e recuperar a senha por e-mail** (2027-01-01): o balcão nunca define senha. Quem é cadastrado com email e sem senha
+  recebe um link para criar a sua (evento `CustomerRegistered`, pelo outbox). O mesmo link, pedido em "Receber link por
+  e-mail", serve para quem esqueceu a senha e para quem já estava cadastrado. Vale 24 horas e uma vez, e abrir a conta por ele
+  confirma o email (`email_verified_at`). A resposta ao pedido é a mesma para qualquer email.
+- **Email de contato vira login** quando o dono abre o link, se o cliente ainda não tem email de login.
 - **`orders.customer_id`:** a FK para `customers` é criada por uma migration do módulo `orders`.
 
 ---
@@ -712,6 +731,9 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Provedor Pix | **pendente 09/11**: ainda não escolhido; só bloqueia o `integration-‹pix›` |
 | Status de pagamento do pedido | **decidido 30/12**: ganha `partially_refunded`, sem `cancelled`. **31/12**: calculado pelas cobranças a cada evento; estorno total encerra o pedido (ADRs 1 e 4) |
 | Pix vencido sem pagamento | **decidido 01/01/2027**: cancela o pedido 10 min depois do vencimento (ADR 4) |
+| Compra no site | **decidido 01/01/2027**: só com conta; a sacola fica aberta a qualquer pessoa (ADR 4) |
+| Cliente cancela o próprio pedido | **feito 01/01/2027**: enquanto não pagou; pedido pago é estorno do Admin (ADR 4). Cancelamento pela equipe na issue #12 |
+| Recuperar senha e ativar conta | **feito 01/01/2027**: link por e-mail, mandado também a quem o balcão cadastra (ADR 7) |
 | Status de separação e entrega | **decidido 31/12**: máquina de estado no enum, um único lugar que muda (ADR 4) |
 | Pagamentos (detalhes) | **decidido 20/12**: GET no provedor é a verdade em toda transição; `cancelled`; estorno em `payment_refunds`; provider como enum PHP (ADR 1) |
 | Fronteira com o provedor | **decidido 30/12**: banco primeiro, depois o provedor; nada muda de status sem resposta do provedor ("não encontrado" não é resposta); reenvio só a provedor idempotente; criar cobrança não move dinheiro; cobrança aberta reaproveitada (ADR 1) |
@@ -721,7 +743,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 | Sufixo de DTO | **decidido 09/11**: `Data` (ADR 8) |
 | Login da loja | **decidido 2026-11-08**: padrão Laravel em `customers.email`/`password`; identidades são só contatos |
 | Hospedagem do Postgres | **decidido 15/11**: não será Supabase; provedor a definir |
-| Qualidade da busca por texto | **em aberto 15/11**: limitações do full text em português (ADR 9, issue #5) |
+| Qualidade da busca por texto | **decidido 2027-01-01**: `unaccent` + `pg_trgm` no Postgres, sem Scout (ADR 9, issue #5) |
 | Entrada e contagem de estoque | **decidido 20/12**: cabeçalho `stock_operations` (receipt/count), id gerado ao abrir o formulário |
 | Permissões de estoque | **decidido 20/12**: reaproveitam o CRUD (`create_stock_operations`, `update_stock_levels`); ninguém edita movimento |
 | Devolução no estoque | **decidido 20/12, provisório**: referência dada por quem chama, uma por produto por pedido; parcial na issue #8 |
@@ -736,7 +758,7 @@ Regra que fica: pedido nasce sempre pelo mesmo serviço, seja a origem o site, u
 ## 12. Esboço do schema alvo (nomes)
 
 ```
-users (+ tabelas do módulo RBAC), customers, customer_identities, customer_addresses
+users (+ tabelas do módulo RBAC), customers, customer_identities, customer_addresses, customer_password_tokens
 categories, products, category_product
 attributes, attribute_values, attribute_value_product
 stock_operations, stock_movements, stock_reservations, stock_levels
@@ -767,7 +789,7 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 |---|---|---|---|
 | `catalog` | categories, products, category_product, attributes, attribute_values, attribute_value_product, media | Produto/SKU, preço e preço promocional, atributos para filtro, busca fullText | — |
 | `inventory` | stock_operations, stock_movements, stock_reservations, stock_levels | Reservar, liberar, baixar, ajustar, entrada, inventário, expirar reservas; responder o disponível (`StockAvailability`, único lugar) | — (FKs para `products`, `orders` em `stock_reservations.order_id` e `users`; trabalha com IDs; nenhuma relação Eloquent com outro módulo, nem `morphTo`: o `reference` da tela de movimentações é registrado pelo `panel-admin`) |
-| `customers` | customers, customer_identities, customer_addresses | Model `Customer` autenticável (guard `customers`), contatos, endereços | — |
+| `customers` | customers, customer_identities, customer_addresses, customer_password_tokens | Model `Customer` autenticável (guard `customers`), contatos, endereços | — |
 | `orders` | orders, order_items, order_adjustments, order_status_histories, coupons | Serviço único de criação de pedido (web, pos, whatsapp), status, snapshots, cupom, desconto Pix, frete e rastreio (frete sem cálculo por enquanto, ver abaixo) | catalog, inventory, customers, payments |
 | `payments` | payments, payment_events, payment_refunds | Cobrança 1:N, Pix com expiração, pagamento manual no balcão, webhook idempotente, estorno; contrato `PaymentGateway` | — (FK `order_id`; avisa por evento `PaymentConfirmed`) |
 | `shared` | outbox_messages | Outbox dos eventos de domínio (ADR 10) | — |
@@ -777,7 +799,7 @@ Opções avaliadas: A (fina, 7 módulos de domínio), B (por fluxo, 5) e C (enxu
 
 | Módulo | O que é |
 |---|---|
-| `panel-admin` | Painel do staff em `/admin`, em Inertia + React (ADR 11; até a troca das telas, Filament). O **PDV** (venda no balcão, pedido `pos`) é uma página daqui, sem módulo próprio. |
+| `panel-admin` | Painel do staff em `/admin`, em Inertia + React (ADR 11). O **PDV** (venda no balcão, pedido `pos`) é uma página daqui, sem módulo próprio. |
 | `panel-site` | Frontend público em Inertia + React + Tailwind (ADR 11): vitrine, busca, carrinho, checkout **e área do cliente** (`/conta`). O nome segue o padrão `panel-*` de interface. |
 
 ### Regras
@@ -857,7 +879,8 @@ permissions, shared, app/                     ← usados por todos
   Consequência: **todo model entra no morph map** (`Relation::enforceMorphMap()`).
 - Cada módulo declara `config/rbac.php` (papel → model → ações); `php artisan sync:permissions` sincroniza tudo e dá todas as
   permissões ao SuperAdmin, atribuindo o papel ao usuário **`admin@vevey.com`**.
-- Guard `web`, só staff (`User`). Cliente (guard `customers`) não usa RBAC: autorização por policy de dono.
+- Guard `web`, só staff (`User`). Cliente (guard `customers`) não usa RBAC: só enxerga o que é dele, por
+  consulta (ADR 7).
 - `RoleResource` fica no `panel-admin`.
 - **Estornar pagamento** (decidido 20/12): reaproveita o CRUD, sem estender o enum. `create_payment_refunds` = estornar,
   só Admin; pagamentos e estornos só são escritos pelas Actions do `payments` (ADR 1).
@@ -866,7 +889,8 @@ permissions, shared, app/                     ← usados por todos
 ### Carrinho
 
 **Decidido 09/11, por enquanto** (ajustado em 01/01/2027 pela ADR 11)**:** só no `panel-site`, guardado na sessão do servidor, sem tabela `carts`. O pedido nasce pelo
-serviço de `orders` no checkout. Se vier carrinho entre dispositivos (RF003) ou pedido por link de WhatsApp, a tabela `carts`
+serviço de `orders` no checkout. As requisições de uma mesma sessão rodam uma por vez (`session.block`), porque cada uma
+regrava a sessão inteira e duas ao mesmo tempo perdiam produto; a trava fica no cache, que os servidores precisam dividir. Se vier carrinho entre dispositivos (RF003) ou pedido por link de WhatsApp, a tabela `carts`
 entra em `orders`.
 
 ### Adiado
@@ -880,9 +904,34 @@ entra em `orders`.
 
 ---
 
-## 15. ADR 9 — Busca por texto: limitações do full text (em aberto, 2026-11-15)
+## 15. ADR 9 — Busca por texto (decidido 2027-01-01)
 
-**Estado.** Em aberto, para discutir no futuro. Discussão na issue #5. Até lá vale a ADR 6 como está implementada.
+**Estado.** Decidido e implementado em 2027-01-01: opção 1, sem Scout. Discussão na issue #5. Revê a parte de busca da ADR 6.
+
+**Decisão.** A busca fica no Postgres, com as extensões `unaccent` e `pg_trgm`, no scope `Product::search()`, igual na loja e na
+lista de produtos do painel.
+- A função `catalog_search_text()` tira acento e plural ("Balões" vira "balao", "pães" vira "pao"). O produto e o que a pessoa
+  digita passam por ela; as colunas geradas `search_name` e `search_vector` guardam o resultado.
+- **Exceções de plural**, escritas na função: "mães" vira "mae"; "três" e as palavras de três letras ("mês", "gás") ficam como
+  estão; e as de singular em i ("reis", "heróis", "pais", "pôneis") só perdem o s. Essa última é uma lista: palavra nova exige
+  migration que recrie as colunas. "Minion" e "minions" se acham porque o m e o n finais são tentados um pelo outro.
+- O full text usa o dicionário `simple`: o de português reduz "prata" e "prato" à mesma raiz e misturava os dois.
+- **Duas etapas.** Primeiro cada palavra digitada, inteira ou em pedaço, no nome ou na descrição. Só se nada aparecer, palavras
+  parecidas (semelhança a partir de 0,5), para erro de digitação.
+- **Sinônimos** em `SearchSynonyms` ("bexiga" é "balão"). É uma lista no código; incluir um é mudar uma linha. Valem palavra por
+  palavra, também ao lado de aspas e depois do sinal de menos (`bexiga -azul`). Entre aspas vale o texto exato, sem sinônimo.
+- **Sugestões ao digitar** na loja usam a mesma busca.
+
+**Medição** (Postgres 18 local, dados inventados, 6 resultados): pedaço de palavra, 0,1 ms com 5 mil e com 200 mil produtos;
+palavra parecida, 6 a 30 ms com 5 mil e 50 a 235 ms com 200 mil.
+
+**Produção.** O provedor precisa oferecer as duas extensões, e quem roda a migration precisa poder criá-las (ou alguém as ativa
+antes). A migration recria a coluna de busca e trava a tabela `products` enquanto isso.
+
+**Quando rever.** Catálogo de dezenas de milhares de produtos, busca pesando no banco dos pedidos ou busca por significado: aí
+Scout com um motor externo passa a compensar.
+
+O que segue é a análise que levou à decisão.
 
 **Contexto.** A ADR 6 adotou full text do Postgres: coluna gerada `products.search_vector` (`tsvector` em português de
 nome com peso A e descrição com peso B) com índice GIN e o scope `Product::search()`, usado pela tabela e pela busca
@@ -914,14 +963,6 @@ GIN (11 ms contra 72 ms do `ILIKE`); termo comum, que casa 20% da tabela, faz le
 3. **Motor de busca externo** (Meilisearch ou Typesense via Laravel Scout). Melhor tolerância e relevância; mais um
    serviço para operar e manter sincronizado.
 4. **Manter como está** até a busca da loja (`panel-site`) existir.
-
-**Perguntas para a decisão.** A busca da loja e a do painel precisam ser iguais? O painel já resolve bem com SKU,
-código de barras e palavra inteira; a loja é onde cliente digita "balao" e "baloes". A decisão depende também do
-provedor do Postgres (decisão 10 da seção 2), que precisa oferecer as extensões escolhidas.
-
-**Consequências enquanto em aberto.** Nada muda no código. Quem buscar no painel precisa usar a palavra inteira e com
-acento. A troca, quando vier, fica contida no scope `Product::search()` e na migration de `products`; o painel não
-muda porque já passa pelo scope.
 
 ---
 
@@ -1035,7 +1076,8 @@ Cada módulo registra os próprios eventos no `OutboxEventRegistry`, no seu Serv
 
 ## 17. ADR 11 — Telas em Inertia + React, regras nas actions (decidido 2027-01-01)
 
-**Estado.** Decidido. O `panel-admin` já está em Inertia + React, sem Filament nem Livewire. Falta a loja (`panel-site`).
+**Estado.** Decidido. O `panel-admin` já está em Inertia + React, sem Filament nem Livewire. A loja
+(`panel-site`) também, desde 2027-01-01.
 
 **Contexto.** O painel da equipe é Filament (Livewire) e a loja estava prevista em Blade + Livewire. Três motivos para mudar:
 

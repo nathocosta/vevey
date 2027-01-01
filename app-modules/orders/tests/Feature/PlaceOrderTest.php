@@ -22,6 +22,7 @@ use Vevey\Orders\DTOs\PlaceOrderData;
 use Vevey\Orders\DTOs\PlaceOrderItemData;
 use Vevey\Orders\DTOs\ShippingData;
 use Vevey\Orders\Enums\OrderChannel;
+use Vevey\Orders\Exceptions\CustomerAccountRequired;
 use Vevey\Orders\Exceptions\OrderAlreadyPlaced;
 use Vevey\Orders\Exceptions\OrderIsEmpty;
 use Vevey\Orders\Exceptions\OrderQuantityRefused;
@@ -76,12 +77,20 @@ function cart(
         orderId: $orderId ?? (string) Str::uuid7(),
         channel: $channel,
         paymentMethod: $method,
-        buyer: $buyer ?? new BuyerData('Maria Souza', 'maria@example.com', '+5511987654321'),
+        buyer: $buyer ?? new BuyerData('Maria Souza', 'maria@example.com', '+5511987654321', $channel->isWeb() ? signedIn()->id : null),
         items: array_map(fn (string $id, int $quantity): PlaceOrderItemData => new PlaceOrderItemData($id, $quantity), array_keys($cart), array_values($cart)),
         shipping: $shipping,
         sellerId: $sellerId,
         expectedTotal: $expectedTotal ?? totalOnScreen($cart, $shipping),
     );
+}
+
+/**
+ * The same customer in the whole test, so the same cart twice is the same order.
+ */
+function signedIn(): Customer
+{
+    return Customer::query()->firstWhere('email', 'signed-in@example.com') ?? Customer::factory()->create(['email' => 'signed-in@example.com']);
 }
 
 /**
@@ -268,7 +277,7 @@ test('the same id with anything changed is refused, not answered with the old or
     'quantity' => [fn (string $product, string $id): PlaceOrderData => cart([$product => 3], orderId: $id, shipping: toSantoAndre())],
     'address' => [fn (string $product, string $id): PlaceOrderData => cart([$product => 2], orderId: $id, shipping: toSantoAndre(number: '200'))],
     'shipping cost' => [fn (string $product, string $id): PlaceOrderData => cart([$product => 2], orderId: $id, shipping: toSantoAndre(990))],
-    'buyer' => [fn (string $product, string $id): PlaceOrderData => cart([$product => 2], orderId: $id, shipping: toSantoAndre(), buyer: new BuyerData('Outra pessoa'))],
+    'buyer' => [fn (string $product, string $id): PlaceOrderData => cart([$product => 2], orderId: $id, shipping: toSantoAndre(), buyer: new BuyerData('Outra pessoa', customerId: signedIn()->id))],
     'payment method' => [fn (string $product, string $id): PlaceOrderData => cart([$product => 2], method: PaymentMethod::CreditCard, orderId: $id, shipping: toSantoAndre())],
 ]);
 
@@ -326,8 +335,9 @@ test('data that makes no order is refused before anything is saved', function (C
     'no units' => [fn (string $product): PlaceOrderData => cart([$product => 0]), OrderQuantityRefused::class],
     'a typing mistake' => [fn (string $product): PlaceOrderData => cart([$product => PlaceOrder::MAX_QUANTITY + 1]), OrderQuantityRefused::class],
     'bad id' => [fn (string $product): PlaceOrderData => cart([$product => 1], orderId: 'abc'), InvalidArgumentException::class],
-    'no name' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData('  ')), TextIsBlank::class],
-    'name too long' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData(str_repeat('a', 256))), TextIsTooLong::class],
+    'no name' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData('  ', customerId: signedIn()->id)), TextIsBlank::class],
+    'name too long' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData(str_repeat('a', 256), customerId: signedIn()->id)), TextIsTooLong::class],
+    'nobody signed in on the site' => [fn (string $product): PlaceOrderData => cart([$product => 1], buyer: new BuyerData('Maria Souza', 'maria@example.com')), CustomerAccountRequired::class],
     'cash on the site' => [fn (string $product): PlaceOrderData => cart([$product => 1], method: PaymentMethod::Cash), InvalidArgumentException::class],
     'shipping at the counter' => [fn (string $product): PlaceOrderData => cart([$product => 1], OrderChannel::Pos, PaymentMethod::Cash, shipping: toSantoAndre()), InvalidArgumentException::class],
     'short ZIP code' => [fn (string $product): PlaceOrderData => cart([$product => 1], shipping: toSantoAndre(zipCode: '0901')), InvalidArgumentException::class],
@@ -371,7 +381,7 @@ test('the same submit again gives back the order even if the price changed after
 });
 
 test('a site order without the total the customer saw is refused', function (): void {
-    $data = new PlaceOrderData((string) Str::uuid7(), OrderChannel::Web, PaymentMethod::Pix, new BuyerData('Maria Souza'), [new PlaceOrderItemData(productInStock(1)->id, 1)]);
+    $data = new PlaceOrderData((string) Str::uuid7(), OrderChannel::Web, PaymentMethod::Pix, new BuyerData('Maria Souza', customerId: signedIn()->id), [new PlaceOrderItemData(productInStock(1)->id, 1)]);
 
     expect(fn (): PlacedOrderData => place($data))->toThrow(InvalidArgumentException::class);
 });

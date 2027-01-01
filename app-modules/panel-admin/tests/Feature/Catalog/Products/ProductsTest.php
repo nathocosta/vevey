@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -153,6 +154,14 @@ test('the list searches by name, or by SKU and barcode exactly', function (): vo
         ->and(listedProducts(['search' => 'bal-met-9-az']))->toBe([$balloon->id])
         ->and(listedProducts(['search' => '7891234567895']))->toBe([$balloon->id]);
 });
+
+test('a typo is forgiven among what the filters left', function (): void {
+    actingAs(staffWithRole(Roles::Attendant));
+    $active = Product::factory()->create(['name' => 'Brigadeiro', 'is_active' => true]);
+    Product::factory()->create(['name' => 'Brigadero', 'is_active' => false]);
+
+    expect(listedProducts(['search' => 'brigadero', 'is_active' => '1']))->toBe([$active->id]);
+})->skip(fn (): bool => DB::getDriverName() !== 'pgsql', 'Postgres only.');
 
 test('the list filters by category, active and trashed', function (): void {
     actingAs(staffWithRole(Roles::Admin));

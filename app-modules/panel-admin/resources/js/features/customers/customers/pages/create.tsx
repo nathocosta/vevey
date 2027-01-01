@@ -83,6 +83,7 @@ export default function CustomerCreate({ contactTypes, contactSources }: Props) 
                             />
                             <TextField
                                 label="E-mail"
+                                description="Confira com o cliente: ele recebe um link para criar a senha do site."
                                 type="email"
                                 maxLength={255}
                                 autoComplete="off"

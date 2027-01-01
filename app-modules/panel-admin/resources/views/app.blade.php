@@ -13,7 +13,7 @@
             document.documentElement.classList.toggle('dark', isDark);
         } catch {}
     </script>
-    {{ \Illuminate\Support\Facades\Vite::fonts() }}
+    {{ \Illuminate\Support\Facades\Vite::fonts(['instrument-sans']) }}
     @viteReactRefresh
     @vite('app-modules/panel-admin/resources/js/' . (str_starts_with($page['component'], 'auth/') ? 'auth' : 'app') . '.tsx')
     <x-inertia::head>

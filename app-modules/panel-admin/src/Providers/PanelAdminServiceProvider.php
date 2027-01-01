@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Vevey\PanelAdmin\Providers;
 
 use App\Models\User;
+use App\Providers\AppServiceProvider;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\ServiceProvider;
-use Inertia\Inertia;
 use Vevey\Catalog\Models\Product;
 use Vevey\Inventory\Models\StockLevel;
 use Vevey\Inventory\Models\StockMovement;
@@ -20,6 +20,11 @@ use Vevey\Payments\Models\Payment;
 
 final class PanelAdminServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->tag(RenderPanelErrors::class, AppServiceProvider::ERROR_PAGES);
+    }
+
     /**
      * The domain modules declare no relation to one another (ADR 8), so the panel, which sits above all of them, gives orders
      * their payments and the people behind them, and gives stock rows their product (also one removed from the catalog, which
@@ -33,7 +38,5 @@ final class PanelAdminServiceProvider extends ServiceProvider
         Order::resolveRelationUsing('payments', static fn (Order $order): HasMany => $order->hasMany(Payment::class, 'order_id')->oldest());
         Order::resolveRelationUsing('seller', static fn (Order $order): BelongsTo => $order->belongsTo(User::class, 'seller_id'));
         OrderStatusHistory::resolveRelationUsing('user', static fn (OrderStatusHistory $history): BelongsTo => $history->belongsTo(User::class, 'user_id'));
-
-        Inertia::handleExceptionsUsing(new RenderPanelErrors);
     }
 }

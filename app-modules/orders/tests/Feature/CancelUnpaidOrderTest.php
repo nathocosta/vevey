@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Vevey\Inventory\Tests\Support\Stock;
+use Vevey\Orders\Actions\CancelUnpaidOrder;
 use Vevey\Orders\Events\OrderPaidWithoutStock;
 use Vevey\Orders\Models\Order;
 use Vevey\Orders\Tests\Support\Orders;
@@ -79,4 +80,30 @@ test('paid, card and counter orders are left alone', function (): void {
     artisan('orders:cancel-unpaid');
 
     expect(Order::query()->whereKey([$paid->id, $card, $counter->id])->whereNotNull('cancelled_at')->count())->toBe(0);
+});
+
+test('an order left without a charge is cancelled at the same time and gives the stock back', function (): void {
+    $order = Orders::find(Orders::site()->order->id);
+    Payment::query()->where('order_id', $order->id)->delete();
+
+    travel(39)->minutes();
+    artisan('orders:cancel-unpaid');
+    expect(Orders::find($order->id)->cancelled_at)->toBeNull();
+
+    travel(1)->minutes();
+    artisan('orders:cancel-unpaid');
+
+    expect(Orders::find($order->id)->cancelled_at)->not->toBeNull()
+        ->and(Stock::availability($order->items->firstOrFail()->product_id)->available)->toBe(10)
+        ->and($order->statusHistories()->where('to_status', 'cancelled')->sole()->note)->toBe('Prazo para pagar encerrado, sem cobrança criada');
+});
+
+test('a counter order is never cancelled for lack of payment, whatever its state', function (): void {
+    $counter = Order::factory()->create(['channel' => 'pos', 'payment_status' => 'pending', 'paid_at' => null]);
+
+    travel(2)->days();
+    artisan('orders:cancel-unpaid');
+
+    expect(resolve(CancelUnpaidOrder::class)->handle($counter->id))->toBeFalse()
+        ->and($counter->refresh()->cancelled_at)->toBeNull();
 });

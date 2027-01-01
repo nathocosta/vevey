@@ -13,8 +13,8 @@ final readonly class ProductsForSaleQuery
     private const int LIMIT = 20;
 
     /**
-     * Any part of the SKU or name, with or without accents, or the whole barcode (a scanner types it). Compared here and not
-     * in SQL: the product search only finds whole words (ADR 6), and the counter types "brig".
+     * Any part of the SKU or name, with or without accents, or the whole barcode (a scanner types it). Not
+     * Product::search(): the counter also types part of a SKU, and a mistyped one must not find another product.
      *
      * @return list<ProductForSaleData>
      */

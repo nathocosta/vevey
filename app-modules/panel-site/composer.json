@@ -1,0 +1,22 @@
+{
+	"name": "vevey/panel-site",
+	"description": "",
+	"type": "library",
+	"version": "1.0",
+	"license": "proprietary",
+	"require": {},
+	"autoload": {
+		"psr-4": {
+			"Vevey\\PanelSite\\": "src/",
+			"Vevey\\PanelSite\\Tests\\": "tests/"
+		}
+	},
+	"minimum-stability": "stable",
+	"extra": {
+		"laravel": {
+			"providers": [
+				"Vevey\\PanelSite\\Providers\\PanelSiteServiceProvider"
+			]
+		}
+	}
+}

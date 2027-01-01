@@ -1,0 +1,80 @@
+@import 'tailwindcss' source(none);
+@import 'tw-animate-css';
+@import '../../../../resources/css/kit.css';
+
+@source '../js';
+@source '../views';
+@source '../../../../resources/js/components';
+
+/* The brand of docs/design_system.md. The store is light only: the color of the party is what changes. */
+:root {
+    color-scheme: light;
+    --radius: 0.5rem;
+    --background: #ffffff;
+    --foreground: #1f2937;
+    --card: #ffffff;
+    --card-foreground: #1f2937;
+    --popover: #ffffff;
+    --popover-foreground: #1f2937;
+    --primary: #e11d48;
+    --primary-foreground: #ffffff;
+    --secondary: #f3f4f6;
+    --secondary-foreground: #1f2937;
+    --muted: #f3f4f6;
+    --muted-foreground: #4b5563;
+    --accent: #f3f4f6;
+    --accent-foreground: #1f2937;
+    --destructive: #b91c1c;
+    --success: #15803d;
+    --warning: #92400e;
+    --info: #1d4ed8;
+    --border: #d1d5db;
+    --input: #6b7280;
+    --ring: #1f2937;
+
+    /* Set again by the shell of each page, from the color on the screen (lib/party-theme.ts). */
+    --flood: #f7a3c0;
+    --on-flood: #1f2937;
+    --balloon: #ee6a9a;
+    --tint: #ffe8f0;
+}
+
+@theme inline {
+    --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    --font-heading: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+    --color-flood: var(--flood);
+    --color-on-flood: var(--on-flood);
+    --color-balloon: var(--balloon);
+    --color-tint: var(--tint);
+}
+
+@layer base {
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+        outline: 3px solid var(--ring);
+        outline-offset: 3px;
+    }
+}
+
+/* The fields of the kit are sized for the staff panel; here they are touched with a thumb. */
+[data-slot='input'] {
+    height: 3rem;
+    padding-inline: 0.875rem;
+    font-size: 1rem;
+}
+
+[data-slot='field-label'] {
+    font-size: 1rem;
+}
+
+[data-slot='field-error'] {
+    font-size: 0.9375rem;
+}
+
+/* The notices bring their own font and a size for the staff panel. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.9375rem;
+}

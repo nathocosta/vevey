@@ -63,6 +63,11 @@ final class Customer extends Authenticatable
     use Notifiable;
     use SoftDeletes;
 
+    public const int PASSWORD_MIN_LENGTH = 8;
+
+    /** Bcrypt reads no further than this. In bytes: a letter with an accent takes two. */
+    public const int PASSWORD_MAX_BYTES = 72;
+
     /**
      * @return HasMany<CustomerIdentity, $this>
      */
@@ -99,6 +104,18 @@ final class Customer extends Authenticatable
     public function hasAccount(): bool
     {
         return $this->email !== null && $this->password !== null;
+    }
+
+    /**
+     * The number to call the customer on: a phone before a WhatsApp, the primary one first.
+     */
+    public function mainPhone(): ?CustomerIdentity
+    {
+        return $this->identities()->active()
+            ->whereIn('type', [ContactType::Phone, ContactType::Whatsapp])
+            ->get()
+            ->sortBy(static fn (CustomerIdentity $contact): array => [$contact->type->isWhatsapp(), ! $contact->is_primary, $contact->id])
+            ->first();
     }
 
     /**

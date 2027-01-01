@@ -1,6 +1,6 @@
 import { FlashToaster } from '@/components/flash-toaster';
 import { ThemeProvider } from '@/components/theme-provider';
-import { findPage } from '@admin/lib/find-page';
+import { findPage } from '@/lib/find-page';
 import { createInertiaApp } from '@inertiajs/react';
 import type { ResolvedComponent } from '@inertiajs/react';
 import '../../../../resources/css/app.css';

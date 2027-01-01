@@ -8,8 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 use Vevey\Inventory\Actions\ReleaseReservation;
-use Vevey\Orders\Enums\FulfillmentStatus;
-use Vevey\Orders\Enums\OrderStatusKind;
 use Vevey\Orders\Models\Order;
 use Vevey\Payments\Actions\FindOrderCharges;
 use Vevey\Payments\Actions\SyncPaymentWithProvider;
@@ -19,7 +17,9 @@ use Vevey\Payments\DTOs\ChargeData;
  * Cancels an order whose Pix expired unpaid (ADR 4, decided 2027-01-01), once the 10 minutes left for the provider's late
  * notice are over too. The provider is asked one last time first, because that notice may have been lost; an order it says
  * was paid is not cancelled. With no answer the order is cancelled all the same: a payment that shows up later reaches the
- * owner (SyncOrderPayment). Running again changes nothing. Orders with a card charge, which has no expiry, are left alone.
+ * owner (SyncOrderPayment). An order whose charge was never created, because the provider failed or there is none, ends the
+ * same way: after this time PlaceOrder creates no charge for it. Running again changes nothing. Orders with a card charge,
+ * which has no expiry, are left alone.
  */
 final readonly class CancelUnpaidOrder
 {
@@ -34,7 +34,7 @@ final readonly class CancelUnpaidOrder
      */
     public function handle(string $orderId): bool
     {
-        if (! $this->hasOnlyUnpaidPix($this->charges->handle($orderId))) {
+        if (! $this->canExpire($this->charges->handle($orderId))) {
             return false;
         }
 
@@ -44,16 +44,13 @@ final readonly class CancelUnpaidOrder
         return DB::transaction(function () use ($orderId): bool {
             $order = Order::query()->lockForUpdate()->findOrFail($orderId);
 
-            if (! $order->isPastTimeToPay() || ! $this->hasOnlyUnpaidPix($this->charges->handle($orderId))) {
+            $charges = $this->charges->handle($orderId);
+
+            if (! $order->isPastTimeToPay() || ! $this->canExpire($charges)) {
                 return false;
             }
 
-            $from = $order->fulfillment_status;
-            $order->fulfillment_status = FulfillmentStatus::Cancelled;
-            $order->cancelled_at = now();
-            $order->save();
-            $order->recordStatus(OrderStatusKind::Fulfillment, $from->value, FulfillmentStatus::Cancelled->value, null, 'Pix vencido sem pagamento');
-
+            $order->cancel($charges === [] ? 'Prazo para pagar encerrado, sem cobrança criada' : 'Pix vencido sem pagamento');
             $this->release->handle($orderId);
 
             return true;
@@ -76,10 +73,12 @@ final readonly class CancelUnpaidOrder
     }
 
     /**
+     * No charge at all, or only Pix nobody paid.
+     *
      * @param  list<ChargeData>  $charges
      */
-    private function hasOnlyUnpaidPix(array $charges): bool
+    private function canExpire(array $charges): bool
     {
-        return $charges !== [] && array_all($charges, fn (ChargeData $charge): bool => $charge->method->isPix() && ! $charge->status->wasPaid());
+        return array_all($charges, fn (ChargeData $charge): bool => $charge->method->isPix() && ! $charge->status->wasPaid());
     }
 }
